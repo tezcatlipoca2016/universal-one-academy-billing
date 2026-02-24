@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { formatMXNShort } from "@/lib/currency";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -193,7 +194,7 @@ function CreateInvoiceDialog({ parents, students, feeCategories, defaultParentId
                       <Input className="h-8 text-xs" value={item.description} onChange={(e) => updateLineItem(idx, "description", e.target.value)} placeholder="Description..." />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">{t("invoices.unitPrice")} ($) *</Label>
+                      <Label className="text-xs">{t("invoices.unitPrice")} (MXN) *</Label>
                       <Input type="number" step="0.01" className="h-8 text-xs" value={item.unitPrice} onChange={(e) => updateLineItem(idx, "unitPrice", e.target.value)} placeholder="0.00" />
                     </div>
                   </div>
@@ -204,7 +205,7 @@ function CreateInvoiceDialog({ parents, students, feeCategories, defaultParentId
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-right min-w-16">
-                        ${((parseFloat(item.unitPrice) || 0) * item.quantity).toFixed(2)}
+                        {formatMXNShort((parseFloat(item.unitPrice) || 0) * item.quantity)}
                       </span>
                       {lineItems.length > 1 && (
                         <Button variant="ghost" size="sm" onClick={() => removeLineItem(idx)} className="h-7 w-7 p-0 text-destructive hover:text-destructive">
@@ -219,7 +220,7 @@ function CreateInvoiceDialog({ parents, students, feeCategories, defaultParentId
             <div className="flex justify-end">
               <div className="text-right border-t pt-2">
                 <p className="text-xs text-muted-foreground">Total</p>
-                <p className="text-xl font-bold">${total.toFixed(2)}</p>
+                <p className="text-xl font-bold">{formatMXNShort(total)}</p>
               </div>
             </div>
           </div>
@@ -328,8 +329,8 @@ export default function Invoices() {
                 </div>
                 <div className="flex items-center gap-4 shrink-0">
                   <div className="text-right">
-                    <p className="text-sm font-bold">${parseFloat(inv.totalAmount).toFixed(2)}</p>
-                    {balance > 0 && <p className="text-xs text-red-600">Balance: ${balance.toFixed(2)}</p>}
+                    <p className="text-sm font-bold">{formatMXNShort(inv.totalAmount)}</p>
+                    {balance > 0 && <p className="text-xs text-red-600">Balance: {formatMXNShort(balance)}</p>}
                   </div>
                   <StatusBadge status={inv.status} lang={language} />
                   <ChevronRight className="h-4 w-4 text-muted-foreground" />

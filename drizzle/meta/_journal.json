@@ -15,6 +15,20 @@
       "when": 1771913596292,
       "tag": "0001_broad_firedrake",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1771916511099,
+      "tag": "0002_hot_gauntlet",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1771916527043,
+      "tag": "0003_organic_gwen_stacy",
+      "breakpoints": true
     }
   ]
 }

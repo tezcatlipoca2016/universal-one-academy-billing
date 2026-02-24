@@ -78,10 +78,10 @@ function buildReceiptHTML(data: ReceiptData): string {
 
   <div class="section">
     <div class="section-title">Amount</div>
-    <div class="row"><span>Invoice Total:</span><span>$${parseFloat(invoice.totalAmount).toFixed(2)}</span></div>
-    <div class="row"><span>Previously Paid:</span><span>$${(parseFloat(invoice.paidAmount ?? "0") - parseFloat(payment.amount)).toFixed(2)}</span></div>
-    <div class="row total-row"><span>This Payment:</span><span>$${parseFloat(payment.amount).toFixed(2)}</span></div>
-    <div class="row"><span>Balance Remaining:</span><span>$${Math.max(0, parseFloat(invoice.totalAmount) - parseFloat(invoice.paidAmount ?? "0")).toFixed(2)}</span></div>
+    <div class="row"><span>Invoice Total:</span><span>${new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(parseFloat(invoice.totalAmount))} MXN</span></div>
+    <div class="row"><span>Previously Paid:</span><span>${new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(parseFloat(invoice.paidAmount ?? "0") - parseFloat(payment.amount))} MXN</span></div>
+    <div class="row total-row"><span>This Payment:</span><span>${new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(parseFloat(payment.amount))} MXN</span></div>
+    <div class="row"><span>Balance Remaining:</span><span>${new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Math.max(0, parseFloat(invoice.totalAmount) - parseFloat(invoice.paidAmount ?? "0")))} MXN</span></div>
   </div>
 
   <div class="paid-stamp">
@@ -117,7 +117,7 @@ export function generateThankYouLetterContent(data: ThankYouData): string {
 
 Fecha: ${date}
 
-Nos complace confirmar la recepción de su pago de $${paymentAmount.toFixed(2)} correspondiente a la factura ${invoice.invoiceNumber}${invoice.periodLabel ? ` (${invoice.periodLabel})` : ""}.
+Nos complace confirmar la recepción de su pago de ${new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(paymentAmount)} MXN correspondiente a la factura ${invoice.invoiceNumber}${invoice.periodLabel ? ` (${invoice.periodLabel})` : ""}.
 
 En la Academia Internacional Universal One, valoramos profundamente su compromiso con la educación de su hijo/a y su puntualidad en los pagos. Su apoyo nos permite continuar brindando una educación de calidad excepcional.
 
@@ -133,7 +133,7 @@ Academia Internacional Universal One`;
 
 Date: ${date}
 
-We are pleased to confirm receipt of your payment of $${paymentAmount.toFixed(2)} for invoice ${invoice.invoiceNumber}${invoice.periodLabel ? ` (${invoice.periodLabel})` : ""}.
+We are pleased to confirm receipt of your payment of ${new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(paymentAmount)} MXN for invoice ${invoice.invoiceNumber}${invoice.periodLabel ? ` (${invoice.periodLabel})` : ""}.
 
 At Universal One International Academy, we deeply value your commitment to your child's education and your promptness in fulfilling your financial obligations. Your support enables us to continue providing exceptional quality education.
 

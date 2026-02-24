@@ -37,6 +37,7 @@ import {
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatMXNShort } from "@/lib/currency";
 
 const PAYMENT_METHODS = [
   { value: "stripe", label: "Online Payment (Stripe)" },
@@ -295,8 +296,8 @@ export default function InvoiceDetail() {
                     {language === "es" && item.descriptionEs ? item.descriptionEs : item.description}
                   </span>
                   <span className="col-span-2 text-center text-muted-foreground">{item.quantity}</span>
-                  <span className="col-span-2 text-right">${parseFloat(item.unitPrice).toFixed(2)}</span>
-                  <span className="col-span-2 text-right font-medium">${parseFloat(item.totalPrice).toFixed(2)}</span>
+                  <span className="col-span-2 text-right">{formatMXNShort(item.unitPrice)}</span>
+                  <span className="col-span-2 text-right font-medium">{formatMXNShort(item.totalPrice)}</span>
                 </div>
               ))}
             </div>
@@ -306,15 +307,15 @@ export default function InvoiceDetail() {
             <div className="space-y-1 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Subtotal</span>
-                <span>${parseFloat(invoice.totalAmount).toFixed(2)}</span>
+                <span>{formatMXNShort(invoice.totalAmount)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Paid</span>
-                <span className="text-green-600">-${parseFloat(invoice.paidAmount ?? "0").toFixed(2)}</span>
+                <span className="text-green-600">-{formatMXNShort(invoice.paidAmount ?? "0")}</span>
               </div>
               <div className="flex justify-between font-bold text-base pt-1 border-t">
                 <span>Balance Due</span>
-                <span className={balance > 0 ? "text-red-600" : "text-green-600"}>${balance.toFixed(2)}</span>
+                <span className={balance > 0 ? "text-red-600" : "text-green-600"}>{formatMXNShort(balance)}</span>
               </div>
             </div>
           </CardContent>
@@ -338,7 +339,7 @@ export default function InvoiceDetail() {
                       <p className="text-xs text-muted-foreground">{new Date(pmt.paidAt).toLocaleDateString()}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-green-700">${parseFloat(pmt.amount).toFixed(2)}</span>
+                      <span className="font-semibold text-green-700">{formatMXNShort(pmt.amount)}</span>
                       {pmt.receiptUrl && (
                         <a href={pmt.receiptUrl} target="_blank" rel="noopener noreferrer">
                           <FileText className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />

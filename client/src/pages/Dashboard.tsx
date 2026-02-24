@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
+import { formatMXN, formatMXNCompact, formatMXNShort } from "@/lib/currency";
 import {
   AlertTriangle,
   ArrowRight,
@@ -58,14 +59,14 @@ export default function Dashboard() {
     },
     {
       title: t("dashboard.totalOutstanding"),
-      value: `$${(summary?.totalOutstanding ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      value: formatMXN(summary?.totalOutstanding ?? 0),
       icon: DollarSign,
       color: "text-orange-600",
       bg: "bg-orange-50",
     },
     {
       title: t("dashboard.totalCollected"),
-      value: `$${(summary?.totalCollected ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      value: formatMXN(summary?.totalCollected ?? 0),
       icon: TrendingUp,
       color: "text-green-600",
       bg: "bg-green-50",
@@ -129,7 +130,7 @@ export default function Dashboard() {
                 <BarChart data={quarterly ?? []} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                   <XAxis dataKey="quarter" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => formatMXNCompact(v as number)} />
                   <Tooltip
                     formatter={(value: number) => [`$${value.toLocaleString()}`, ""]}
                     contentStyle={{ fontSize: 12 }}
@@ -159,9 +160,9 @@ export default function Dashboard() {
                 <BarChart data={trendChartData} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                   <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => formatMXNCompact(v as number)} />
                   <Tooltip
-                    formatter={(value: number) => [`$${value.toLocaleString()}`, "Collected"]}
+                    formatter={(value: number) => [formatMXNShort(value), "Collected"]}
                     contentStyle={{ fontSize: 12 }}
                   />
                   <Bar dataKey="total" name="Collected" fill="hsl(var(--chart-2))" radius={[3, 3, 0, 0]} />
@@ -232,7 +233,7 @@ export default function Dashboard() {
                     <p className="text-xs text-muted-foreground">{inv.periodLabel ?? "—"} · Due {new Date(inv.dueDate).toLocaleDateString()}</p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-sm font-semibold">${parseFloat(inv.totalAmount).toFixed(2)}</span>
+                    <span className="text-sm font-semibold">{formatMXNShort(inv.totalAmount)}</span>
                     <StatusBadge status={inv.status} />
                   </div>
                 </div>

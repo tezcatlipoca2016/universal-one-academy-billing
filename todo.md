@@ -92,3 +92,15 @@
 - [ ] Bulk invoice creation for all parents
 - [ ] Export invoices/reports to CSV/Excel
 - [ ] Parent portal (self-service payment view)
+
+## New Features (Round 2)
+
+- [x] Reminder pause/resume with mandatory note — schema column, backend procedure, UI dialog
+- [x] Pause history log — track who paused, when, and why
+- [x] Bulk email to late parents — multi-select on Parents page, group send dialog
+- [x] Bulk email uses selected or custom template
+- [x] Email template manager — CRUD templates with variable placeholders ({{parentName}}, {{amount}}, etc.)
+- [x] WhatsApp template manager — CRUD templates with variable placeholders
+- [x] Template preview with live variable substitution
+- [x] Wire templates into reminder send and bulk email flows
+- [x] Switch all currency display to Mexican Pesos (MXN / $) across dashboard, invoices, payments, receipts, reports

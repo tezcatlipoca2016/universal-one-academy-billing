@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { formatMXNShort } from "@/lib/currency";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,7 +86,7 @@ function AddFeeDialog({ onSuccess }: { onSuccess: () => void }) {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Default Amount ($)</Label>
+              <Label>Default Amount (MXN)</Label>
               <Input type="number" step="0.01" value={form.defaultAmount} onChange={(e) => setForm({ ...form, defaultAmount: e.target.value })} placeholder="0.00" />
             </div>
           </div>
@@ -149,7 +150,7 @@ export default function Fees() {
                 </div>
               </div>
               {fee.defaultAmount && (
-                <span className="font-semibold text-sm shrink-0 ml-2">${parseFloat(fee.defaultAmount).toFixed(2)}</span>
+                <span className="font-semibold text-sm shrink-0 ml-2">{formatMXNShort(fee.defaultAmount)}</span>
               )}
             </div>
           ))}

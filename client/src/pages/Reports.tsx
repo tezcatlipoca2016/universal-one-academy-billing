@@ -1,5 +1,6 @@
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { formatMXN, formatMXNShort, formatMXNCompact } from "@/lib/currency";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   BarChart,
@@ -57,7 +58,7 @@ export default function Reports() {
               <div className="p-2 bg-green-50 rounded-lg"><CheckCircle className="h-5 w-5 text-green-600" /></div>
               <div>
                 <p className="text-xs text-muted-foreground">Total Collected</p>
-                <p className="text-lg font-bold text-green-700">${(summary?.totalCollected ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
+                <p className="text-lg font-bold text-green-700">{formatMXN(summary?.totalCollected ?? 0)}</p>
               </div>
             </div>
           </CardContent>
@@ -68,7 +69,7 @@ export default function Reports() {
               <div className="p-2 bg-red-50 rounded-lg"><AlertTriangle className="h-5 w-5 text-red-600" /></div>
               <div>
                 <p className="text-xs text-muted-foreground">Outstanding</p>
-                <p className="text-lg font-bold text-red-700">${(summary?.totalOutstanding ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
+                <p className="text-lg font-bold text-red-700">{formatMXN(summary?.totalOutstanding ?? 0)}</p>
               </div>
             </div>
           </CardContent>
@@ -79,7 +80,7 @@ export default function Reports() {
               <div className="p-2 bg-blue-50 rounded-lg"><DollarSign className="h-5 w-5 text-blue-600" /></div>
               <div>
                 <p className="text-xs text-muted-foreground">Total Invoiced</p>
-                <p className="text-lg font-bold">${((summary?.totalCollected ?? 0) + (summary?.totalOutstanding ?? 0)).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
+                <p className="text-lg font-bold">{formatMXN((summary?.totalCollected ?? 0) + (summary?.totalOutstanding ?? 0))}</p>
               </div>
             </div>
           </CardContent>
@@ -107,8 +108,8 @@ export default function Reports() {
             <BarChart data={quarterly ?? []} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
               <XAxis dataKey="quarter" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
-              <Tooltip formatter={(value: number) => [`$${value.toLocaleString()}`, ""]} contentStyle={{ fontSize: 12 }} />
+              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => formatMXNCompact(v as number)} />
+              <Tooltip formatter={(value: number) => [formatMXNShort(value), ""]} contentStyle={{ fontSize: 12 }} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
               <Bar dataKey="expected" name="Expected" fill="hsl(var(--chart-1))" radius={[3, 3, 0, 0]} />
               <Bar dataKey="collected" name="Collected" fill="hsl(var(--chart-2))" radius={[3, 3, 0, 0]} />
@@ -132,8 +133,8 @@ export default function Reports() {
                 <BarChart data={trendData} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                   <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
-                  <Tooltip formatter={(value: number) => [`$${value.toLocaleString()}`, "Collected"]} contentStyle={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => formatMXNCompact(v as number)} />
+                  <Tooltip formatter={(value: number) => [formatMXNShort(value), "Collected"]} contentStyle={{ fontSize: 12 }} />
                   <Bar dataKey="total" name="Collected" fill="hsl(var(--chart-2))" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -157,7 +158,7 @@ export default function Reports() {
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                     ))}
                   </Pie>
-                  <Tooltip formatter={(value: number) => [`$${value.toLocaleString()}`, ""]} />
+                  <Tooltip formatter={(value: number) => [formatMXNShort(value), ""]} />
                 </PieChart>
               </ResponsiveContainer>
             )}
@@ -189,9 +190,9 @@ export default function Reports() {
                     return (
                       <tr key={q.quarter} className="border-b last:border-0 hover:bg-muted/30">
                         <td className="py-2.5 px-3 font-medium">{q.quarter}</td>
-                        <td className="py-2.5 px-3 text-right">${q.expected.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
-                        <td className="py-2.5 px-3 text-right text-green-700 font-medium">${q.collected.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
-                        <td className="py-2.5 px-3 text-right text-red-600">${q.outstanding.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                        <td className="py-2.5 px-3 text-right">{formatMXNShort(q.expected)}</td>
+                        <td className="py-2.5 px-3 text-right text-green-700 font-medium">{formatMXNShort(q.collected)}</td>
+                        <td className="py-2.5 px-3 text-right text-red-600">{formatMXNShort(q.outstanding)}</td>
                         <td className="py-2.5 px-3 text-right">
                           <span className={`font-medium ${parseFloat(rate) >= 80 ? "text-green-600" : parseFloat(rate) >= 50 ? "text-orange-600" : "text-red-600"}`}>
                             {rate}%

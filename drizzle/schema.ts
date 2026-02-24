@@ -183,8 +183,11 @@ export const paymentReminders = mysqlTable("paymentReminders", {
   channel: mysqlEnum("channel", ["email", "whatsapp", "both"]).default("both").notNull(),
   scheduledAt: timestamp("scheduledAt").notNull(),
   sentAt: timestamp("sentAt"),
-  status: mysqlEnum("status", ["pending", "sent", "failed", "skipped"]).default("pending").notNull(),
+  status: mysqlEnum("status", ["pending", "sent", "failed", "skipped", "paused"]).default("pending").notNull(),
   errorMessage: text("errorMessage"),
+  pausedAt: timestamp("pausedAt"),
+  pauseReason: text("pauseReason"),
+  pausedBy: int("pausedBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
@@ -235,3 +238,53 @@ export const thankYouLetters = mysqlTable("thankYouLetters", {
 
 export type ThankYouLetter = typeof thankYouLetters.$inferSelect;
 export type InsertThankYouLetter = typeof thankYouLetters.$inferInsert;
+
+// ─── Message Templates ────────────────────────────────────────────────────────
+export const messageTemplates = mysqlTable("messageTemplates", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  channel: mysqlEnum("channel", ["email", "whatsapp"]).notNull(),
+  language: mysqlEnum("language", ["en", "es", "both"]).default("en").notNull(),
+  subject: varchar("subject", { length: 500 }),
+  body: text("body").notNull(),
+  variables: json("variables").$type<string[]>(),
+  isDefault: boolean("isDefault").default(false).notNull(),
+  category: mysqlEnum("category", ["reminder", "receipt", "thank_you", "bulk", "general"]).default("general").notNull(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type MessageTemplate = typeof messageTemplates.$inferSelect;
+export type InsertMessageTemplate = typeof messageTemplates.$inferInsert;
+
+// ─── Bulk Email Jobs ──────────────────────────────────────────────────────────
+export const bulkEmailJobs = mysqlTable("bulkEmailJobs", {
+  id: int("id").autoincrement().primaryKey(),
+  subject: varchar("subject", { length: 500 }).notNull(),
+  body: text("body").notNull(),
+  channel: mysqlEnum("channel", ["email", "whatsapp", "both"]).default("email").notNull(),
+  templateId: int("templateId").references(() => messageTemplates.id),
+  recipientCount: int("recipientCount").default(0).notNull(),
+  sentCount: int("sentCount").default(0).notNull(),
+  status: mysqlEnum("status", ["draft", "sending", "completed", "failed"]).default("draft").notNull(),
+  sentBy: int("sentBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  completedAt: timestamp("completedAt"),
+});
+
+export type BulkEmailJob = typeof bulkEmailJobs.$inferSelect;
+export type InsertBulkEmailJob = typeof bulkEmailJobs.$inferInsert;
+
+// ─── Bulk Email Recipients ────────────────────────────────────────────────────
+export const bulkEmailRecipients = mysqlTable("bulkEmailRecipients", {
+  id: int("id").autoincrement().primaryKey(),
+  jobId: int("jobId").notNull().references(() => bulkEmailJobs.id),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  status: mysqlEnum("status", ["pending", "sent", "failed"]).default("pending").notNull(),
+  errorMessage: text("errorMessage"),
+  sentAt: timestamp("sentAt"),
+});
+
+export type BulkEmailRecipient = typeof bulkEmailRecipients.$inferSelect;
+export type InsertBulkEmailRecipient = typeof bulkEmailRecipients.$inferInsert;

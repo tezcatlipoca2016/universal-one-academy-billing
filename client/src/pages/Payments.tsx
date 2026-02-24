@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { formatMXNShort } from "@/lib/currency";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,7 +35,7 @@ export default function Payments() {
         <div>
           <h1 className="text-2xl font-bold">{t("payments.title")}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {filtered.length} payments · Total: <span className="font-semibold text-green-700">${totalCollected.toFixed(2)}</span>
+            {filtered.length} payments · Total: <span className="font-semibold text-green-700">{formatMXNShort(totalCollected)}</span>
           </p>
         </div>
       </div>
@@ -65,7 +66,7 @@ export default function Payments() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className="font-bold text-green-700">${parseFloat(pmt.amount).toFixed(2)}</span>
+                  <span className="font-bold text-green-700">{formatMXNShort(pmt.amount)}</span>
                   {pmt.receiptUrl && (
                     <a href={pmt.receiptUrl} target="_blank" rel="noopener noreferrer">
                       <Button variant="outline" size="sm" className="h-7 text-xs gap-1">

@@ -41,6 +41,9 @@ import {
   Users,
   Bell,
   GraduationCap,
+  Mail,
+  MessageSquare,
+  LayoutTemplate,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -127,6 +130,8 @@ function DashboardLayoutContent({
     { icon: CreditCard, label: t("nav.payments"), path: "/payments" },
     { icon: Tag, label: t("nav.fees"), path: "/fees" },
     { icon: Bell, label: t("nav.reminders"), path: "/reminders" },
+    { icon: Mail, label: "Bulk Messaging", path: "/bulk-email" },
+    { icon: LayoutTemplate, label: "Templates", path: "/templates" },
     { icon: Receipt, label: t("nav.reports"), path: "/reports" },
   ];
 

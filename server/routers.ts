@@ -10,6 +10,7 @@ import { feesRouter } from "./routers/fees";
 import { dashboardRouter } from "./routers/dashboard";
 import { remindersRouter } from "./routers/reminders";
 import { stripeRouter } from "./routers/stripe";
+import { templatesRouter } from "./routers/templates";
 
 export const appRouter = router({
   system: systemRouter,
@@ -31,6 +32,7 @@ export const appRouter = router({
   dashboard: dashboardRouter,
   reminders: remindersRouter,
   stripe: stripeRouter,
+  templates: templatesRouter,
 });
 
 export type AppRouter = typeof appRouter;

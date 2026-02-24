@@ -2,11 +2,29 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Bell, Send, Clock, CheckCircle, XCircle, RefreshCw } from "lucide-react";
+import {
+  Bell,
+  Send,
+  Clock,
+  CheckCircle,
+  XCircle,
+  RefreshCw,
+  PauseCircle,
+  PlayCircle,
+  AlertCircle,
+} from "lucide-react";
 
 const REMINDER_TYPES: Record<string, { label: string; color: string }> = {
   seven_days_before: { label: "7 Days Before Due", color: "text-blue-600" },
@@ -28,6 +46,10 @@ export default function Reminders() {
   const { t, language } = useLanguage();
   const { data: reminders = [], refetch, isLoading } = trpc.reminders.list.useQuery();
 
+  // Pause dialog state
+  const [pauseTarget, setPauseTarget] = useState<{ id: number; label: string } | null>(null);
+  const [pauseReason, setPauseReason] = useState("");
+
   const processMutation = trpc.reminders.processDue.useMutation({
     onSuccess: (data: any) => {
       toast.success(`Processed ${data.processed} reminders`);
@@ -44,17 +66,45 @@ export default function Reminders() {
     onError: (err) => toast.error(err.message),
   });
 
-  const pending = reminders.filter((r: any) => r.status === "pending");
-  const sent = reminders.filter((r: any) => r.status === "sent");
-  const failed = reminders.filter((r: any) => r.status === "failed");
+  const pauseMutation = trpc.templates.pauseReminder.useMutation({
+    onSuccess: () => {
+      toast.success("Reminder paused");
+      setPauseTarget(null);
+      setPauseReason("");
+      refetch();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const resumeMutation = trpc.templates.resumeReminder.useMutation({
+    onSuccess: () => {
+      toast.success("Reminder resumed");
+      refetch();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handlePauseSubmit = () => {
+    if (!pauseReason.trim()) {
+      toast.error("A reason is required to pause this reminder");
+      return;
+    }
+    if (!pauseTarget) return;
+    pauseMutation.mutate({ reminderId: pauseTarget.id, reason: pauseReason.trim() });
+  };
+
+  const pending = (reminders as any[]).filter((r) => r.status === "pending");
+  const sent = (reminders as any[]).filter((r) => r.status === "sent");
+  const failed = (reminders as any[]).filter((r) => r.status === "failed");
+  const paused = (reminders as any[]).filter((r) => r.status === "paused");
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold">{t("reminders.title")}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {pending.length} pending · {sent.length} sent · {failed.length} failed
+            {pending.length} pending · {sent.length} sent · {failed.length} failed · {paused.length} paused
           </p>
         </div>
         <Button
@@ -68,10 +118,10 @@ export default function Reminders() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Card className="border-yellow-200 bg-yellow-50/30">
           <CardContent className="p-4 flex items-center gap-3">
-            <Clock className="h-8 w-8 text-yellow-600" />
+            <Clock className="h-7 w-7 text-yellow-600" />
             <div>
               <p className="text-2xl font-bold text-yellow-700">{pending.length}</p>
               <p className="text-xs text-muted-foreground">Pending</p>
@@ -80,7 +130,7 @@ export default function Reminders() {
         </Card>
         <Card className="border-green-200 bg-green-50/30">
           <CardContent className="p-4 flex items-center gap-3">
-            <CheckCircle className="h-8 w-8 text-green-600" />
+            <CheckCircle className="h-7 w-7 text-green-600" />
             <div>
               <p className="text-2xl font-bold text-green-700">{sent.length}</p>
               <p className="text-xs text-muted-foreground">Sent</p>
@@ -89,14 +139,74 @@ export default function Reminders() {
         </Card>
         <Card className="border-red-200 bg-red-50/30">
           <CardContent className="p-4 flex items-center gap-3">
-            <XCircle className="h-8 w-8 text-red-600" />
+            <XCircle className="h-7 w-7 text-red-600" />
             <div>
               <p className="text-2xl font-bold text-red-700">{failed.length}</p>
               <p className="text-xs text-muted-foreground">Failed</p>
             </div>
           </CardContent>
         </Card>
+        <Card className="border-slate-200 bg-slate-50/30">
+          <CardContent className="p-4 flex items-center gap-3">
+            <PauseCircle className="h-7 w-7 text-slate-500" />
+            <div>
+              <p className="text-2xl font-bold text-slate-700">{paused.length}</p>
+              <p className="text-xs text-muted-foreground">Paused</p>
+            </div>
+          </CardContent>
+        </Card>
       </div>
+
+      {/* Paused Reminders Banner */}
+      {paused.length > 0 && (
+        <Card className="border-amber-300 bg-amber-50/40">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <PauseCircle className="h-4 w-4 text-amber-600" />
+              <p className="text-sm font-semibold text-amber-800">
+                {paused.length} Paused Reminder{paused.length !== 1 ? "s" : ""}
+              </p>
+            </div>
+            <div className="space-y-2">
+              {paused.map((rem: any) => {
+                const typeInfo = REMINDER_TYPES[rem.type] ?? { label: rem.type, color: "" };
+                return (
+                  <div
+                    key={rem.id}
+                    className="flex items-start justify-between gap-3 p-3 rounded-lg bg-white border border-amber-200"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{typeInfo.label}</p>
+                      <p className="text-xs text-muted-foreground">Invoice #{rem.invoiceId}</p>
+                      {rem.pauseReason && (
+                        <div className="flex items-start gap-1 mt-1">
+                          <AlertCircle className="h-3 w-3 text-amber-600 mt-0.5 shrink-0" />
+                          <p className="text-xs text-amber-700 italic">"{rem.pauseReason}"</p>
+                        </div>
+                      )}
+                      {rem.pausedAt && (
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Paused: {new Date(rem.pausedAt).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs gap-1 shrink-0 border-green-300 text-green-700 hover:bg-green-50"
+                      onClick={() => resumeMutation.mutate({ reminderId: rem.id })}
+                      disabled={resumeMutation.isPending}
+                    >
+                      <PlayCircle className="h-3 w-3" />
+                      Resume
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Reminder List */}
       {isLoading ? (
@@ -105,60 +215,160 @@ export default function Reminders() {
         <Card>
           <CardContent className="py-12 text-center">
             <Bell className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
-            <p className="text-muted-foreground">No reminders scheduled yet. Create invoices to automatically schedule reminders.</p>
+            <p className="text-muted-foreground">
+              No reminders scheduled yet. Create invoices to automatically schedule reminders.
+            </p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-2">
-          {reminders.map((rem: any) => {
-            const typeInfo = REMINDER_TYPES[rem.type] ?? { label: rem.type, color: "text-muted-foreground" };
-            return (
-              <div key={rem.id} className="flex items-center justify-between p-4 rounded-lg border bg-card">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Bell className={`h-4 w-4 shrink-0 ${typeInfo.color}`} />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className={`font-medium text-sm ${typeInfo.color}`}>{typeInfo.label}</p>
-                      <Badge variant="outline" className="text-xs capitalize">{rem.channel}</Badge>
+          {(reminders as any[])
+            .filter((r) => r.status !== "paused")
+            .map((rem: any) => {
+              const typeInfo = REMINDER_TYPES[rem.type] ?? {
+                label: rem.type,
+                color: "text-muted-foreground",
+              };
+              return (
+                <div
+                  key={rem.id}
+                  className="flex items-center justify-between p-4 rounded-lg border bg-card"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Bell className={`h-4 w-4 shrink-0 ${typeInfo.color}`} />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className={`font-medium text-sm ${typeInfo.color}`}>
+                          {typeInfo.label}
+                        </p>
+                        <Badge variant="outline" className="text-xs capitalize">
+                          {rem.channel}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Invoice #{rem.invoiceId} · Scheduled:{" "}
+                        {new Date(rem.scheduledAt).toLocaleDateString()}
+                        {rem.sentAt && ` · Sent: ${new Date(rem.sentAt).toLocaleDateString()}`}
+                      </p>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      Invoice #{rem.invoiceId} · Scheduled: {new Date(rem.scheduledAt).toLocaleDateString()}
-                      {rem.sentAt && ` · Sent: ${new Date(rem.sentAt).toLocaleDateString()}`}
-                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <StatusBadge status={rem.status} lang={language} />
+                    {rem.status === "pending" && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs gap-1"
+                          onClick={() =>
+                            sendMutation.mutate({ reminderId: rem.id })
+                          }
+                          disabled={sendMutation.isPending}
+                        >
+                          <Send className="h-3 w-3" />
+                          Send Now
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs gap-1 text-amber-600 border-amber-300 hover:bg-amber-50"
+                          onClick={() => {
+                            const typeInfo = REMINDER_TYPES[rem.type] ?? { label: rem.type };
+                            setPauseTarget({ id: rem.id, label: typeInfo.label });
+                            setPauseReason("");
+                          }}
+                        >
+                          <PauseCircle className="h-3 w-3" />
+                          Pause
+                        </Button>
+                      </>
+                    )}
+                    {rem.status === "failed" && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs gap-1 text-red-600"
+                          onClick={() =>
+                            sendMutation.mutate({ reminderId: rem.id })
+                          }
+                          disabled={sendMutation.isPending}
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Retry
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs gap-1 text-amber-600 border-amber-300 hover:bg-amber-50"
+                          onClick={() => {
+                            const typeInfo = REMINDER_TYPES[rem.type] ?? { label: rem.type };
+                            setPauseTarget({ id: rem.id, label: typeInfo.label });
+                            setPauseReason("");
+                          }}
+                        >
+                          <PauseCircle className="h-3 w-3" />
+                          Pause
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <StatusBadge status={rem.status} lang={language} />
-                  {rem.status === "pending" && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs gap-1"
-                      onClick={() => sendMutation.mutate({ reminderId: rem.id })}
-                      disabled={sendMutation.isPending}
-                    >
-                      <Send className="h-3 w-3" />
-                      Send Now
-                    </Button>
-                  )}
-                  {rem.status === "failed" && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs gap-1 text-red-600"
-                      onClick={() => sendMutation.mutate({ reminderId: rem.id })}
-                      disabled={sendMutation.isPending}
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                      Retry
-                    </Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
       )}
+
+      {/* Pause Dialog — mandatory note required */}
+      <Dialog open={!!pauseTarget} onOpenChange={(o) => !o && setPauseTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PauseCircle className="h-5 w-5 text-amber-600" />
+              Pause Reminder
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {pauseTarget && (
+              <div className="p-3 rounded-lg bg-muted/50 border text-sm">
+                <p className="font-medium">{pauseTarget.label}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  This reminder will be paused and will not send automatically until resumed.
+                </p>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-1">
+                Reason for Pausing
+                <span className="text-destructive text-xs ml-1">* Required</span>
+              </Label>
+              <Textarea
+                rows={3}
+                value={pauseReason}
+                onChange={(e) => setPauseReason(e.target.value)}
+                placeholder="e.g. Parent called — payment arrangement agreed for next Friday. Do not send automated reminders until confirmed."
+                className="text-sm"
+              />
+              <p className="text-xs text-muted-foreground">
+                This note will be saved and visible to all staff on this reminder.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setPauseTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                className="gap-2 bg-amber-600 hover:bg-amber-700 text-white"
+                onClick={handlePauseSubmit}
+                disabled={pauseMutation.isPending || !pauseReason.trim()}
+              >
+                <PauseCircle className="h-4 w-4" />
+                {pauseMutation.isPending ? "Pausing..." : "Pause Reminder"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { formatMXNShort } from "@/lib/currency";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -100,7 +101,7 @@ export default function ParentDetail() {
             {isDebt && (
               <Badge className="bg-red-100 text-red-700 border-red-200 border gap-1">
                 <AlertTriangle className="h-3 w-3" />
-                ${totalOutstanding.toFixed(2)} outstanding
+                {formatMXNShort(totalOutstanding)} outstanding
               </Badge>
             )}
           </div>
@@ -217,8 +218,8 @@ export default function ParentDetail() {
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <p className="text-sm font-semibold">${parseFloat(inv.totalAmount).toFixed(2)}</p>
-                      <p className="text-xs text-muted-foreground">Paid: ${parseFloat(inv.paidAmount ?? "0").toFixed(2)}</p>
+                      <p className="text-sm font-semibold">{formatMXNShort(inv.totalAmount)}</p>
+                      <p className="text-xs text-muted-foreground">Paid: {formatMXNShort(inv.paidAmount ?? "0")}</p>
                     </div>
                     <StatusBadge status={inv.status} lang={language} />
                   </div>
@@ -242,7 +243,7 @@ export default function ParentDetail() {
                     {pmt.transactionReference && <p className="text-xs text-muted-foreground">Ref: {pmt.transactionReference}</p>}
                   </div>
                   <div className="flex items-center gap-3">
-                    <p className="font-bold text-green-700">${parseFloat(pmt.amount).toFixed(2)}</p>
+                    <p className="font-bold text-green-700">{formatMXNShort(pmt.amount)}</p>
                     {pmt.receiptUrl && (
                       <a href={pmt.receiptUrl} target="_blank" rel="noopener noreferrer">
                         <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
