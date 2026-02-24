@@ -1,17 +1,18 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import {
+  int,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  varchar,
+  decimal,
+  boolean,
+  json,
+} from "drizzle-orm/mysql-core";
 
-/**
- * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
- */
+// ─── Users (Auth) ────────────────────────────────────────────────────────────
 export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
   id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
@@ -25,4 +26,212 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+// ─── Parents ─────────────────────────────────────────────────────────────────
+export const parents = mysqlTable("parents", {
+  id: int("id").autoincrement().primaryKey(),
+  firstName: varchar("firstName", { length: 100 }).notNull(),
+  lastName: varchar("lastName", { length: 100 }).notNull(),
+  email: varchar("email", { length: 320 }),
+  phone: varchar("phone", { length: 30 }),
+  whatsappNumber: varchar("whatsappNumber", { length: 30 }),
+  preferredLanguage: mysqlEnum("preferredLanguage", ["en", "es"]).default("en").notNull(),
+  preferredContact: mysqlEnum("preferredContact", ["email", "whatsapp", "both"]).default("both").notNull(),
+  // Payment method preferences
+  paypalEmail: varchar("paypalEmail", { length: 320 }),
+  cashAppTag: varchar("cashAppTag", { length: 100 }),
+  dollaTag: varchar("dollaTag", { length: 100 }),
+  bankName: varchar("bankName", { length: 100 }),
+  bankAccountLast4: varchar("bankAccountLast4", { length: 10 }),
+  bankRoutingNumber: varchar("bankRoutingNumber", { length: 20 }),
+  // Status
+  accountStatus: mysqlEnum("accountStatus", ["active", "overdue", "suspended", "online_only"]).default("active").notNull(),
+  address: text("address"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Parent = typeof parents.$inferSelect;
+export type InsertParent = typeof parents.$inferInsert;
+
+// ─── Students ────────────────────────────────────────────────────────────────
+export const students = mysqlTable("students", {
+  id: int("id").autoincrement().primaryKey(),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  firstName: varchar("firstName", { length: 100 }).notNull(),
+  lastName: varchar("lastName", { length: 100 }).notNull(),
+  grade: varchar("grade", { length: 20 }),
+  enrollmentDate: timestamp("enrollmentDate"),
+  status: mysqlEnum("status", ["active", "inactive", "online_only", "suspended"]).default("active").notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Student = typeof students.$inferSelect;
+export type InsertStudent = typeof students.$inferInsert;
+
+// ─── Fee Categories ───────────────────────────────────────────────────────────
+export const feeCategories = mysqlTable("feeCategories", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  nameEs: varchar("nameEs", { length: 100 }),
+  type: mysqlEnum("type", [
+    "tuition",
+    "books",
+    "digital_inscription",
+    "physical_inscription",
+    "damaged_property",
+    "misc",
+  ]).notNull(),
+  defaultAmount: decimal("defaultAmount", { precision: 10, scale: 2 }),
+  description: text("description"),
+  descriptionEs: text("descriptionEs"),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type FeeCategory = typeof feeCategories.$inferSelect;
+export type InsertFeeCategory = typeof feeCategories.$inferInsert;
+
+// ─── Invoices ─────────────────────────────────────────────────────────────────
+export const invoices = mysqlTable("invoices", {
+  id: int("id").autoincrement().primaryKey(),
+  invoiceNumber: varchar("invoiceNumber", { length: 30 }).notNull().unique(),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  studentId: int("studentId").references(() => students.id),
+  totalAmount: decimal("totalAmount", { precision: 10, scale: 2 }).notNull(),
+  paidAmount: decimal("paidAmount", { precision: 10, scale: 2 }).default("0").notNull(),
+  dueDate: timestamp("dueDate").notNull(),
+  issuedDate: timestamp("issuedDate").defaultNow().notNull(),
+  status: mysqlEnum("status", [
+    "draft",
+    "pending",
+    "partial",
+    "paid",
+    "overdue",
+    "escalated",
+    "cancelled",
+  ]).default("pending").notNull(),
+  periodLabel: varchar("periodLabel", { length: 50 }), // e.g. "Q1 2025", "January 2025"
+  notes: text("notes"),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 100 }),
+  stripeSessionId: varchar("stripeSessionId", { length: 100 }),
+  receiptUrl: text("receiptUrl"),
+  receiptKey: varchar("receiptKey", { length: 255 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Invoice = typeof invoices.$inferSelect;
+export type InsertInvoice = typeof invoices.$inferInsert;
+
+// ─── Invoice Line Items ───────────────────────────────────────────────────────
+export const invoiceLineItems = mysqlTable("invoiceLineItems", {
+  id: int("id").autoincrement().primaryKey(),
+  invoiceId: int("invoiceId").notNull().references(() => invoices.id),
+  feeCategoryId: int("feeCategoryId").references(() => feeCategories.id),
+  description: varchar("description", { length: 255 }).notNull(),
+  descriptionEs: varchar("descriptionEs", { length: 255 }),
+  quantity: int("quantity").default(1).notNull(),
+  unitPrice: decimal("unitPrice", { precision: 10, scale: 2 }).notNull(),
+  totalPrice: decimal("totalPrice", { precision: 10, scale: 2 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type InvoiceLineItem = typeof invoiceLineItems.$inferSelect;
+export type InsertInvoiceLineItem = typeof invoiceLineItems.$inferInsert;
+
+// ─── Payments ─────────────────────────────────────────────────────────────────
+export const payments = mysqlTable("payments", {
+  id: int("id").autoincrement().primaryKey(),
+  invoiceId: int("invoiceId").notNull().references(() => invoices.id),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  method: mysqlEnum("method", ["stripe", "paypal", "cash_app", "dolla", "bank_transfer", "cash", "other"]).notNull(),
+  transactionReference: varchar("transactionReference", { length: 255 }),
+  paidAt: timestamp("paidAt").defaultNow().notNull(),
+  notes: text("notes"),
+  receiptUrl: text("receiptUrl"),
+  receiptKey: varchar("receiptKey", { length: 255 }),
+  recordedBy: int("recordedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Payment = typeof payments.$inferSelect;
+export type InsertPayment = typeof payments.$inferInsert;
+
+// ─── Payment Reminders ────────────────────────────────────────────────────────
+export const paymentReminders = mysqlTable("paymentReminders", {
+  id: int("id").autoincrement().primaryKey(),
+  invoiceId: int("invoiceId").notNull().references(() => invoices.id),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  type: mysqlEnum("type", [
+    "seven_days_before",
+    "due_today",
+    "three_days_late",
+    "six_days_late",
+    "nine_days_late",
+    "twelve_days_late",
+    "fifteen_days_late",
+    "eighteen_days_late",
+    "twenty_one_days_late",
+    "twenty_four_days_late",
+    "twenty_seven_days_late",
+    "thirty_days_late_escalation",
+  ]).notNull(),
+  channel: mysqlEnum("channel", ["email", "whatsapp", "both"]).default("both").notNull(),
+  scheduledAt: timestamp("scheduledAt").notNull(),
+  sentAt: timestamp("sentAt"),
+  status: mysqlEnum("status", ["pending", "sent", "failed", "skipped"]).default("pending").notNull(),
+  errorMessage: text("errorMessage"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type PaymentReminder = typeof paymentReminders.$inferSelect;
+export type InsertPaymentReminder = typeof paymentReminders.$inferInsert;
+
+// ─── Parent Notes ─────────────────────────────────────────────────────────────
+export const parentNotes = mysqlTable("parentNotes", {
+  id: int("id").autoincrement().primaryKey(),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  invoiceId: int("invoiceId").references(() => invoices.id),
+  content: text("content").notNull(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type ParentNote = typeof parentNotes.$inferSelect;
+export type InsertParentNote = typeof parentNotes.$inferInsert;
+
+// ─── Status History ───────────────────────────────────────────────────────────
+export const statusHistory = mysqlTable("statusHistory", {
+  id: int("id").autoincrement().primaryKey(),
+  entityType: mysqlEnum("entityType", ["invoice", "parent", "student"]).notNull(),
+  entityId: int("entityId").notNull(),
+  fromStatus: varchar("fromStatus", { length: 50 }),
+  toStatus: varchar("toStatus", { length: 50 }).notNull(),
+  reason: text("reason"),
+  changedBy: int("changedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type StatusHistory = typeof statusHistory.$inferSelect;
+export type InsertStatusHistory = typeof statusHistory.$inferInsert;
+
+// ─── Thank You Letters ────────────────────────────────────────────────────────
+export const thankYouLetters = mysqlTable("thankYouLetters", {
+  id: int("id").autoincrement().primaryKey(),
+  paymentId: int("paymentId").notNull().references(() => payments.id),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  language: mysqlEnum("language", ["en", "es"]).default("en").notNull(),
+  content: text("content").notNull(),
+  sentAt: timestamp("sentAt"),
+  sentVia: mysqlEnum("sentVia", ["email", "whatsapp", "both"]),
+  documentUrl: text("documentUrl"),
+  documentKey: varchar("documentKey", { length: 255 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type ThankYouLetter = typeof thankYouLetters.$inferSelect;
+export type InsertThankYouLetter = typeof thankYouLetters.$inferInsert;

@@ -1,0 +1,407 @@
+import { useState } from "react";
+import { useParams, useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { StatusBadge } from "@/components/StatusBadge";
+import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  ArrowLeft,
+  CreditCard,
+  Download,
+  ExternalLink,
+  FileText,
+  Clock,
+  CheckCircle,
+  AlertTriangle,
+  Bell,
+  DollarSign,
+  Zap,
+} from "lucide-react";
+import { toast } from "sonner";
+
+const PAYMENT_METHODS = [
+  { value: "stripe", label: "Online Payment (Stripe)" },
+  { value: "paypal", label: "PayPal" },
+  { value: "cash_app", label: "Cash App" },
+  { value: "dolla", label: "Dolla App" },
+  { value: "bank_transfer", label: "Bank Transfer" },
+  { value: "cash", label: "Cash" },
+  { value: "other", label: "Other" },
+];
+
+function RecordPaymentDialog({ invoice, parent, onSuccess }: { invoice: any; parent: any; onSuccess: () => void }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("cash");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [paidAt, setPaidAt] = useState(new Date().toISOString().split("T")[0]);
+
+  const balance = parseFloat(invoice.totalAmount) - parseFloat(invoice.paidAmount ?? "0");
+
+  const recordMutation = trpc.payments.record.useMutation({
+    onSuccess: (data) => {
+      toast.success("Payment recorded successfully!");
+      if (data.receiptUrl) {
+        toast.success("Receipt generated", { description: "Click to download", action: { label: "Download", onClick: () => window.open(data.receiptUrl!, "_blank") } });
+      }
+      setOpen(false);
+      onSuccess();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button className="gap-2" disabled={invoice.status === "paid" || invoice.status === "cancelled"}>
+          <CreditCard className="h-4 w-4" />
+          {t("invoices.recordPayment")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>{t("invoices.recordPayment")}</DialogTitle></DialogHeader>
+        <div className="space-y-4">
+          <div className="p-3 bg-muted/30 rounded-lg">
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Invoice Total:</span>
+              <span className="font-medium">${parseFloat(invoice.totalAmount).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-sm mt-1">
+              <span className="text-muted-foreground">Already Paid:</span>
+              <span className="font-medium">${parseFloat(invoice.paidAmount ?? "0").toFixed(2)}</span>
+            </div>
+            <Separator className="my-2" />
+            <div className="flex justify-between text-sm font-bold">
+              <span>Balance Due:</span>
+              <span className="text-red-600">${balance.toFixed(2)}</span>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>{t("payments.amount")} *</Label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+              <Input
+                type="number"
+                step="0.01"
+                min="0.01"
+                max={balance}
+                className="pl-7"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder={balance.toFixed(2)}
+              />
+            </div>
+            <Button variant="ghost" size="sm" className="h-6 text-xs text-muted-foreground" onClick={() => setAmount(balance.toFixed(2))}>
+              Pay full balance (${balance.toFixed(2)})
+            </Button>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>{t("payments.method")} *</Label>
+            <Select value={method} onValueChange={setMethod}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {PAYMENT_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Payment method quick links */}
+          {parent && (
+            <div className="flex flex-wrap gap-2">
+              {parent.paypalEmail && (
+                <a href={`https://www.paypal.com/paypalme/${encodeURIComponent(parent.paypalEmail)}`} target="_blank" rel="noopener noreferrer">
+                  <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+                    <ExternalLink className="h-3 w-3" />PayPal
+                  </Button>
+                </a>
+              )}
+              {parent.cashAppTag && (
+                <a href={`https://cash.app/${parent.cashAppTag.startsWith("$") ? parent.cashAppTag : "$" + parent.cashAppTag}`} target="_blank" rel="noopener noreferrer">
+                  <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+                    <ExternalLink className="h-3 w-3" />Cash App
+                  </Button>
+                </a>
+              )}
+              {parent.dollaTag && (
+                <a href={`https://dollaapp.com/${parent.dollaTag}`} target="_blank" rel="noopener noreferrer">
+                  <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+                    <ExternalLink className="h-3 w-3" />Dolla
+                  </Button>
+                </a>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>{t("payments.date")}</Label>
+              <Input type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("payments.reference")}</Label>
+              <Input placeholder="Optional" value={reference} onChange={(e) => setReference(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>{t("common.notes")}</Label>
+            <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
+            <Button
+              onClick={() => recordMutation.mutate({
+                invoiceId: invoice.id,
+                amount: amount || balance.toFixed(2),
+                method: method as any,
+                transactionReference: reference || null,
+                notes: notes || null,
+                paidAt: new Date(paidAt),
+              })}
+              disabled={recordMutation.isPending}
+            >
+              {recordMutation.isPending ? "Recording..." : "Record Payment"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function InvoiceDetail() {
+  const { id } = useParams<{ id: string }>();
+  const invoiceId = parseInt(id ?? "0");
+  const [, setLocation] = useLocation();
+  const { t, language } = useLanguage();
+
+  const { data, isLoading, refetch } = trpc.invoices.getById.useQuery({ id: invoiceId });
+  const { data: parents = [] } = trpc.parents.list.useQuery();
+
+  const stripeCheckout = trpc.stripe.createCheckoutSession.useMutation({
+    onSuccess: (data) => {
+      if (data.checkoutUrl) {
+        toast.info("Redirecting to secure payment...");
+        window.open(data.checkoutUrl, "_blank");
+      }
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  if (isLoading) return <div className="flex items-center justify-center py-20 text-muted-foreground">Loading...</div>;
+  if (!data) return <div className="text-center py-20 text-muted-foreground">Invoice not found</div>;
+
+  const { invoice, lineItems, payments, reminders, history } = data;
+  const parent = parents.find((p: any) => p.id === invoice.parentId);
+  const balance = parseFloat(invoice.totalAmount) - parseFloat(invoice.paidAmount ?? "0");
+  const isDebt = invoice.status === "overdue" || invoice.status === "escalated";
+
+  return (
+    <div className="space-y-5 max-w-4xl">
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={() => setLocation("/invoices")} className="gap-1">
+          <ArrowLeft className="h-4 w-4" />{t("common.back")}
+        </Button>
+        <div className="flex-1">
+          <div className="flex items-center gap-3">
+            <h1 className="text-xl font-bold">{invoice.invoiceNumber}</h1>
+            <StatusBadge status={invoice.status} lang={language} />
+            {isDebt && <AlertTriangle className="h-4 w-4 text-red-500 debt-indicator" />}
+          </div>
+          {invoice.periodLabel && <p className="text-sm text-muted-foreground">{invoice.periodLabel}</p>}
+        </div>
+        <div className="flex items-center gap-2">
+          {invoice.receiptUrl && (
+            <a href={invoice.receiptUrl} target="_blank" rel="noopener noreferrer">
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <Download className="h-3.5 w-3.5" />
+                Receipt
+              </Button>
+            </a>
+          )}
+          {invoice.status !== "paid" && invoice.status !== "cancelled" && balance > 0 && (
+            <Button
+              variant="default"
+              size="sm"
+              className="gap-1.5 bg-[#635bff] hover:bg-[#5147e0] text-white"
+              onClick={() => stripeCheckout.mutate({ invoiceId: invoice.id, origin: window.location.origin })}
+              disabled={stripeCheckout.isPending}
+            >
+              <Zap className="h-3.5 w-3.5" />
+              {stripeCheckout.isPending ? "Loading..." : "Pay Online"}
+            </Button>
+          )}
+          <RecordPaymentDialog invoice={invoice} parent={parent} onSuccess={refetch} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Invoice Summary */}
+        <Card className="md:col-span-2">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">Invoice Details</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <p className="text-muted-foreground text-xs">Billed To</p>
+                <p className="font-medium">{parent ? `${parent.firstName} ${parent.lastName}` : "Unknown"}</p>
+                {parent?.email && <p className="text-xs text-muted-foreground">{parent.email}</p>}
+              </div>
+              <div>
+                <p className="text-muted-foreground text-xs">Due Date</p>
+                <p className="font-medium">{new Date(invoice.dueDate).toLocaleDateString()}</p>
+                <p className="text-muted-foreground text-xs">Issued: {new Date(invoice.issuedDate).toLocaleDateString()}</p>
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* Line Items */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-12 gap-2 text-xs text-muted-foreground font-medium">
+                <span className="col-span-6">{t("invoices.description")}</span>
+                <span className="col-span-2 text-center">{t("invoices.quantity")}</span>
+                <span className="col-span-2 text-right">{t("invoices.unitPrice")}</span>
+                <span className="col-span-2 text-right">{t("invoices.total")}</span>
+              </div>
+              {lineItems.map((item: any) => (
+                <div key={item.id} className="grid grid-cols-12 gap-2 text-sm py-1.5 border-b last:border-0">
+                  <span className="col-span-6">
+                    {language === "es" && item.descriptionEs ? item.descriptionEs : item.description}
+                  </span>
+                  <span className="col-span-2 text-center text-muted-foreground">{item.quantity}</span>
+                  <span className="col-span-2 text-right">${parseFloat(item.unitPrice).toFixed(2)}</span>
+                  <span className="col-span-2 text-right font-medium">${parseFloat(item.totalPrice).toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+
+            <Separator />
+
+            <div className="space-y-1 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span>${parseFloat(invoice.totalAmount).toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Paid</span>
+                <span className="text-green-600">-${parseFloat(invoice.paidAmount ?? "0").toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between font-bold text-base pt-1 border-t">
+                <span>Balance Due</span>
+                <span className={balance > 0 ? "text-red-600" : "text-green-600"}>${balance.toFixed(2)}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Sidebar */}
+        <div className="space-y-4">
+          {/* Payment Summary */}
+          <Card>
+            <CardHeader className="pb-2 pt-4">
+              <CardTitle className="text-sm">Payments ({payments.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 pb-4">
+              {payments.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No payments yet</p>
+              ) : (
+                payments.map((pmt: any) => (
+                  <div key={pmt.id} className="flex items-center justify-between text-sm">
+                    <div>
+                      <p className="text-xs font-medium capitalize">{pmt.method.replace(/_/g, " ")}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(pmt.paidAt).toLocaleDateString()}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold text-green-700">${parseFloat(pmt.amount).toFixed(2)}</span>
+                      {pmt.receiptUrl && (
+                        <a href={pmt.receiptUrl} target="_blank" rel="noopener noreferrer">
+                          <FileText className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Reminders */}
+          <Card>
+            <CardHeader className="pb-2 pt-4">
+              <CardTitle className="text-sm flex items-center gap-1.5">
+                <Bell className="h-3.5 w-3.5" />
+                Reminders ({reminders.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1.5 pb-4">
+              {reminders.slice(0, 5).map((rem: any) => (
+                <div key={rem.id} className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground capitalize">{rem.type.replace(/_/g, " ")}</span>
+                  <StatusBadge status={rem.status} lang={language} className="text-xs" />
+                </div>
+              ))}
+              {reminders.length === 0 && <p className="text-xs text-muted-foreground">No reminders scheduled</p>}
+            </CardContent>
+          </Card>
+
+          {/* Status History */}
+          {history.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2 pt-4">
+                <CardTitle className="text-sm flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5" />
+                  Status History
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1.5 pb-4">
+                {history.map((h: any) => (
+                  <div key={h.id} className="flex items-center gap-1.5 text-xs">
+                    {h.fromStatus && <StatusBadge status={h.fromStatus} lang={language} />}
+                    <span className="text-muted-foreground">→</span>
+                    <StatusBadge status={h.toStatus} lang={language} />
+                    <span className="text-muted-foreground ml-auto">{new Date(h.createdAt).toLocaleDateString()}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      {invoice.notes && (
+        <Card>
+          <CardContent className="py-3 px-4">
+            <p className="text-xs text-muted-foreground font-medium mb-1">Notes</p>
+            <p className="text-sm">{invoice.notes}</p>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
