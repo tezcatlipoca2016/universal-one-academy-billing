@@ -18,6 +18,7 @@ import Reminders from "./pages/Reminders";
 import Reports from "./pages/Reports";
 import Templates from "./pages/Templates";
 import BulkEmail from "./pages/BulkEmail";
+import Scholarships from "./pages/Scholarships";
 
 function Router() {
   return (
@@ -35,6 +36,7 @@ function Router() {
         <Route path="/reports" component={Reports} />
         <Route path="/templates" component={Templates} />
         <Route path="/bulk-email" component={BulkEmail} />
+        <Route path="/scholarships" component={Scholarships} />
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
       </Switch>

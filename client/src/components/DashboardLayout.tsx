@@ -44,6 +44,7 @@ import {
   Mail,
   MessageSquare,
   LayoutTemplate,
+  Award,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -132,6 +133,7 @@ function DashboardLayoutContent({
     { icon: Bell, label: t("nav.reminders"), path: "/reminders" },
     { icon: Mail, label: "Bulk Messaging", path: "/bulk-email" },
     { icon: LayoutTemplate, label: "Templates", path: "/templates" },
+    { icon: Award, label: "Scholarships", path: "/scholarships" },
     { icon: Receipt, label: t("nav.reports"), path: "/reports" },
   ];
 

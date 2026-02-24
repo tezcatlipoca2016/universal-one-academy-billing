@@ -104,3 +104,17 @@
 - [x] Template preview with live variable substitution
 - [x] Wire templates into reminder send and bulk email flows
 - [x] Switch all currency display to Mexican Pesos (MXN / $) across dashboard, invoices, payments, receipts, reports
+
+## New Features (Round 3)
+
+- [x] Tuition tier system — base rate 15,000 MXN/month with discount tiers (Full, 10%, 20%, 25%, 50%, 75%, 100% scholarship)
+- [x] Discount % and effective monthly amount shown on student profile
+- [x] Tuition tier dropdown on student create/edit form
+- [x] Invoice creation auto-populates tuition amount from student's tier
+- [x] Scholarship tab in navigation — lists all scholarship students
+- [x] Scholarship violation types: late payment, non-payment of inscription/books, excessive tardiness, low academic production, behavioral issues
+- [x] Log violations per scholarship student with date, type, notes, and severity
+- [x] Automated warning email templates for each violation type (EN/ES)
+- [x] Scholarship status: Active, Warning, Probation, Revoked
+- [x] Warning history timeline per student
+- [x] Bulk warning send to multiple scholarship students

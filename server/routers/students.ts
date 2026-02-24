@@ -16,6 +16,10 @@ const studentSchema = z.object({
   grade: z.string().optional().nullable(),
   enrollmentDate: z.date().optional().nullable(),
   notes: z.string().optional().nullable(),
+  tuitionTier: z.enum(["full","discount_10","discount_20","discount_25","discount_50","discount_75","full_scholarship"]).optional(),
+  discountPercent: z.number().min(0).max(100).optional(),
+  monthlyTuitionAmount: z.number().min(0).optional(),
+  isScholarship: z.boolean().optional(),
 });
 
 export const studentsRouter = router({
@@ -31,7 +35,19 @@ export const studentsRouter = router({
   }),
 
   create: protectedProcedure.input(studentSchema).mutation(async ({ input }) => {
-    await createStudent({ ...input, status: "active" });
+    await createStudent({
+      parentId: input.parentId,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      grade: input.grade ?? null,
+      enrollmentDate: input.enrollmentDate ?? null,
+      notes: input.notes ?? null,
+      status: "active",
+      tuitionTier: input.tuitionTier ?? "full",
+      discountPercent: input.discountPercent !== undefined ? String(input.discountPercent) : "0",
+      monthlyTuitionAmount: input.monthlyTuitionAmount !== undefined ? String(input.monthlyTuitionAmount) : "15000",
+      isScholarship: input.isScholarship ?? false,
+    });
     return { success: true };
   }),
 

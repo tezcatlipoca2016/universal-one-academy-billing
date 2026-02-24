@@ -63,6 +63,20 @@ export const students = mysqlTable("students", {
   grade: varchar("grade", { length: 20 }),
   enrollmentDate: timestamp("enrollmentDate"),
   status: mysqlEnum("status", ["active", "inactive", "online_only", "suspended"]).default("active").notNull(),
+  // Tuition tier & discount
+  tuitionTier: mysqlEnum("tuitionTier", [
+    "full",
+    "discount_10",
+    "discount_20",
+    "discount_25",
+    "discount_50",
+    "discount_75",
+    "full_scholarship",
+  ]).default("full").notNull(),
+  discountPercent: decimal("discountPercent", { precision: 5, scale: 2 }).default("0").notNull(),
+  monthlyTuitionAmount: decimal("monthlyTuitionAmount", { precision: 10, scale: 2 }).default("15000").notNull(),
+  // Scholarship flag
+  isScholarship: boolean("isScholarship").default(false).notNull(),
   notes: text("notes"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -288,3 +302,66 @@ export const bulkEmailRecipients = mysqlTable("bulkEmailRecipients", {
 
 export type BulkEmailRecipient = typeof bulkEmailRecipients.$inferSelect;
 export type InsertBulkEmailRecipient = typeof bulkEmailRecipients.$inferInsert;
+
+// ─── Scholarships ─────────────────────────────────────────────────────────────
+export const scholarships = mysqlTable("scholarships", {
+  id: int("id").autoincrement().primaryKey(),
+  studentId: int("studentId").notNull().references(() => students.id),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  // Scholarship details
+  name: varchar("name", { length: 255 }).notNull(), // e.g. "Merit Scholarship 2025"
+  tuitionTier: mysqlEnum("tuitionTier", [
+    "full",
+    "discount_10",
+    "discount_20",
+    "discount_25",
+    "discount_50",
+    "discount_75",
+    "full_scholarship",
+  ]).default("full_scholarship").notNull(),
+  discountPercent: decimal("discountPercent", { precision: 5, scale: 2 }).default("100").notNull(),
+  startDate: timestamp("startDate").notNull(),
+  endDate: timestamp("endDate"),
+  status: mysqlEnum("status", ["active", "warning", "probation", "revoked", "expired"]).default("active").notNull(),
+  conditions: text("conditions"), // Academic/behavioral conditions
+  notes: text("notes"),
+  grantedBy: int("grantedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Scholarship = typeof scholarships.$inferSelect;
+export type InsertScholarship = typeof scholarships.$inferInsert;
+
+// ─── Scholarship Violations ───────────────────────────────────────────────────
+export const scholarshipViolations = mysqlTable("scholarshipViolations", {
+  id: int("id").autoincrement().primaryKey(),
+  scholarshipId: int("scholarshipId").notNull().references(() => scholarships.id),
+  studentId: int("studentId").notNull().references(() => students.id),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  violationType: mysqlEnum("violationType", [
+    "late_payment",
+    "non_payment_inscription",
+    "non_payment_books",
+    "excessive_tardiness",
+    "low_academic_production",
+    "behavioral_issue",
+    "attendance",
+    "other",
+  ]).notNull(),
+  severity: mysqlEnum("severity", ["minor", "moderate", "major", "critical"]).default("minor").notNull(),
+  description: text("description").notNull(),
+  occurredAt: timestamp("occurredAt").defaultNow().notNull(),
+  warningEmailSent: boolean("warningEmailSent").default(false).notNull(),
+  warningEmailSentAt: timestamp("warningEmailSentAt"),
+  warningEmailLanguage: mysqlEnum("warningEmailLanguage", ["en", "es"]).default("en").notNull(),
+  warningEmailContent: text("warningEmailContent"),
+  resolvedAt: timestamp("resolvedAt"),
+  resolvedNotes: text("resolvedNotes"),
+  recordedBy: int("recordedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type ScholarshipViolation = typeof scholarshipViolations.$inferSelect;
+export type InsertScholarshipViolation = typeof scholarshipViolations.$inferInsert;
