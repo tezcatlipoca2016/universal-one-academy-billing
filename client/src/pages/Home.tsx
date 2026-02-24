@@ -37,8 +37,8 @@ export default function Home() {
       <header className="border-b bg-card/80 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center">
-              <GraduationCap className="h-5 w-5 text-primary-foreground" />
+            <div className="w-9 h-9 rounded-lg overflow-hidden bg-white flex items-center justify-center">
+            <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Universal One Academy" className="w-full h-full object-contain" />
             </div>
             <div>
               <p className="font-bold text-sm leading-tight">Universal One</p>
@@ -54,6 +54,9 @@ export default function Home() {
       {/* Hero */}
       <main className="flex-1">
         <section className="max-w-6xl mx-auto px-6 py-20 text-center">
+          <div className="flex justify-center mb-6">
+            <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Universal One International Academy" className="w-40 h-40 object-contain drop-shadow-lg" />
+          </div>
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-medium mb-6">
             <Shield className="h-3.5 w-3.5" />
             Secure Billing & Invoicing Platform

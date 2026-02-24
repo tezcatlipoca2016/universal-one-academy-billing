@@ -54,6 +54,7 @@ function buildReceiptHTML(data: ReceiptData): string {
 </head>
 <body>
   <div class="header">
+    <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Universal One International Academy" style="width:80px;height:80px;object-fit:contain;margin-bottom:10px;" />
     <div class="school-name">Universal One International Academy</div>
     <div class="receipt-title">PAYMENT RECEIPT</div>
     <div class="receipt-number">Receipt for Invoice: ${invoice.invoiceNumber}</div>

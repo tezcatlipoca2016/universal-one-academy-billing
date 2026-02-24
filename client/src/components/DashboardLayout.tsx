@@ -69,8 +69,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex items-center justify-center min-h-screen bg-background">
         <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
           <div className="flex flex-col items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-primary flex items-center justify-center">
-              <GraduationCap className="h-8 w-8 text-primary-foreground" />
+            <div className="w-20 h-20 rounded-2xl overflow-hidden flex items-center justify-center bg-white shadow-md">
+              <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Universal One International Academy" className="w-full h-full object-contain" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-center">
               Universal One International Academy
@@ -173,8 +173,8 @@ function DashboardLayoutContent({
               </button>
               {!isCollapsed && (
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-6 h-6 rounded bg-sidebar-primary flex items-center justify-center shrink-0">
-                    <GraduationCap className="h-3.5 w-3.5 text-sidebar-primary-foreground" />
+                  <div className="w-7 h-7 rounded overflow-hidden flex items-center justify-center bg-white shrink-0">
+                    <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Logo" className="w-full h-full object-contain" />
                   </div>
                   <span className="font-bold text-sm text-sidebar-foreground truncate leading-tight">
                     Universal One
