@@ -19,6 +19,9 @@ import Reports from "./pages/Reports";
 import Templates from "./pages/Templates";
 import BulkEmail from "./pages/BulkEmail";
 import Scholarships from "./pages/Scholarships";
+import AttendancePage from "./pages/Attendance";
+import Team from "./pages/Team";
+import JoinTeam from "./pages/JoinTeam";
 
 function Router() {
   return (
@@ -37,6 +40,8 @@ function Router() {
         <Route path="/templates" component={Templates} />
         <Route path="/bulk-email" component={BulkEmail} />
         <Route path="/scholarships" component={Scholarships} />
+        <Route path="/attendance" component={AttendancePage} />
+        <Route path="/team" component={Team} />
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
       </Switch>
@@ -51,7 +56,11 @@ function App() {
         <LanguageProvider>
           <TooltipProvider>
             <Toaster richColors position="top-right" />
-            <Router />
+            {/* JoinTeam is outside DashboardLayout so it shows a clean invite page */}
+            <Switch>
+              <Route path="/join" component={JoinTeam} />
+              <Route component={Router} />
+            </Switch>
           </TooltipProvider>
         </LanguageProvider>
       </ThemeProvider>

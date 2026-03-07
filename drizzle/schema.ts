@@ -365,3 +365,38 @@ export const scholarshipViolations = mysqlTable("scholarshipViolations", {
 
 export type ScholarshipViolation = typeof scholarshipViolations.$inferSelect;
 export type InsertScholarshipViolation = typeof scholarshipViolations.$inferInsert;
+
+// ─── Team Invites ─────────────────────────────────────────────────────────────
+export const teamInvites = mysqlTable("teamInvites", {
+  id: int("id").autoincrement().primaryKey(),
+  email: varchar("email", { length: 320 }).notNull(),
+  role: mysqlEnum("role", ["super_admin", "admin", "staff"]).default("staff").notNull(),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  invitedBy: int("invitedBy").references(() => users.id),
+  inviterName: varchar("inviterName", { length: 255 }),
+  status: mysqlEnum("status", ["pending", "accepted", "revoked", "expired"]).default("pending").notNull(),
+  acceptedBy: int("acceptedBy").references(() => users.id),
+  acceptedAt: timestamp("acceptedAt"),
+  expiresAt: timestamp("expiresAt").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type TeamInvite = typeof teamInvites.$inferSelect;
+export type InsertTeamInvite = typeof teamInvites.$inferInsert;
+
+// ─── Attendance ───────────────────────────────────────────────────────────────
+export const attendance = mysqlTable("attendance", {
+  id: int("id").autoincrement().primaryKey(),
+  studentId: int("studentId").notNull().references(() => students.id),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  date: varchar("date", { length: 10 }).notNull(), // YYYY-MM-DD stored as string for easy querying
+  status: mysqlEnum("status", ["present", "absent", "tardy", "excused", "holiday"]).notNull(),
+  notes: text("notes"),
+  notificationSent: boolean("notificationSent").default(false).notNull(),
+  notificationSentAt: timestamp("notificationSentAt"),
+  notificationChannel: mysqlEnum("notificationChannel", ["email", "whatsapp", "both"]),
+  recordedBy: int("recordedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type Attendance = typeof attendance.$inferSelect;
+export type InsertAttendance = typeof attendance.$inferInsert;

@@ -12,6 +12,8 @@ import { remindersRouter } from "./routers/reminders";
 import { stripeRouter } from "./routers/stripe";
 import { templatesRouter } from "./routers/templates";
 import { scholarshipsRouter } from "./routers/scholarships";
+import { teamRouter } from "./routers/team";
+import { attendanceRouter } from "./routers/attendance";
 
 export const appRouter = router({
   system: systemRouter,
@@ -35,6 +37,8 @@ export const appRouter = router({
   stripe: stripeRouter,
   templates: templatesRouter,
   scholarships: scholarshipsRouter,
+  team: teamRouter,
+  attendance: attendanceRouter,
 });
 
 export type AppRouter = typeof appRouter;

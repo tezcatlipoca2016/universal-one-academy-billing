@@ -45,6 +45,8 @@ import {
   MessageSquare,
   LayoutTemplate,
   Award,
+  CalendarDays,
+  Shield,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -134,7 +136,9 @@ function DashboardLayoutContent({
     { icon: Mail, label: "Bulk Messaging", path: "/bulk-email" },
     { icon: LayoutTemplate, label: "Templates", path: "/templates" },
     { icon: Award, label: "Scholarships", path: "/scholarships" },
+    { icon: CalendarDays, label: "Attendance", path: "/attendance" },
     { icon: Receipt, label: t("nav.reports"), path: "/reports" },
+    { icon: Shield, label: "Team", path: "/team" },
   ];
 
   const activeMenuItem = menuItems.find((item) => item.path === location);

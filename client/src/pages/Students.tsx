@@ -37,6 +37,7 @@ const TUITION_TIERS = [
   { value: "discount_50",      label: "50% Discount — $7,500 MXN",   discount: 50,  amount: 7500  },
   { value: "discount_75",      label: "75% Discount — $3,750 MXN",   discount: 75,  amount: 3750  },
   { value: "full_scholarship", label: "Full Scholarship (100% — $0)",discount: 100, amount: 0     },
+  { value: "custom",           label: "Custom Amount...",            discount: 0,   amount: 0     },
 ];
 
 function getTierInfo(value: string) {
@@ -54,14 +55,22 @@ function AddStudentDialog({ parents, onSuccess }: { parents: any[]; onSuccess: (
     tuitionTier: "full",
     notes: "",
   });
+  const [customAmount, setCustomAmount] = useState("");
 
+  const isCustom = form.tuitionTier === "custom";
   const selectedTier = getTierInfo(form.tuitionTier);
+  // For custom tier, compute effective discount % against the 15,000 base
+  const effectiveAmount = isCustom ? (parseFloat(customAmount) || 0) : selectedTier.amount;
+  const effectiveDiscount = isCustom
+    ? Math.max(0, Math.round(((TUITION_BASE - effectiveAmount) / TUITION_BASE) * 100))
+    : selectedTier.discount;
 
   const createMutation = trpc.students.create.useMutation({
     onSuccess: () => {
       toast.success("Student added successfully");
       setOpen(false);
       setForm({ parentId: "", firstName: "", lastName: "", grade: "", tuitionTier: "full", notes: "" });
+      setCustomAmount("");
       onSuccess();
     },
     onError: (err) => toast.error(err.message),
@@ -134,25 +143,53 @@ function AddStudentDialog({ parents, onSuccess }: { parents: any[]; onSuccess: (
               </SelectContent>
             </Select>
 
-            {/* Live preview of selected tier */}
+            {/* Custom amount input — shown only when Custom is selected */}
+            {isCustom && (
+              <div className="mt-2 space-y-1.5">
+                <Label>Custom Monthly Amount (MXN) *</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm font-medium">$</span>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="15000"
+                    step="100"
+                    placeholder="e.g. 8500"
+                    value={customAmount}
+                    onChange={(e) => setCustomAmount(e.target.value)}
+                    className="pl-7"
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">Enter the exact monthly tuition amount in Mexican Pesos.</p>
+              </div>
+            )}
+
+            {/* Live preview */}
             <div className="mt-2 p-3 rounded-lg bg-muted/50 border">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Base monthly tuition:</span>
                 <span className="font-medium">{formatMXN(TUITION_BASE)}</span>
               </div>
-              {selectedTier.discount > 0 && (
+              {effectiveDiscount > 0 && (
                 <div className="flex items-center justify-between text-sm mt-1">
-                  <span className="text-muted-foreground">Discount ({selectedTier.discount}%):</span>
+                  <span className="text-muted-foreground">Discount ({effectiveDiscount}%):</span>
                   <span className="font-medium text-green-600">
-                    − {formatMXN(TUITION_BASE * selectedTier.discount / 100)}
+                    − {formatMXN(TUITION_BASE - effectiveAmount)}
                   </span>
                 </div>
               )}
               <Separator className="my-2" />
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold">Monthly amount due:</span>
-                <span className={`text-lg font-bold ${selectedTier.amount === 0 ? "text-green-600" : "text-primary"}`}>
-                  {selectedTier.amount === 0 ? "FREE (Scholarship)" : formatMXN(selectedTier.amount)}
+                <span className={`text-lg font-bold ${
+                  effectiveAmount === 0 && (isCustom ? customAmount !== "" : true)
+                    ? "text-green-600"
+                    : "text-primary"
+                }`}>
+                  {isCustom
+                    ? (customAmount === "" ? "Enter amount above" : (effectiveAmount === 0 ? "FREE (Scholarship)" : formatMXN(effectiveAmount)))
+                    : (effectiveAmount === 0 ? "FREE (Scholarship)" : formatMXN(effectiveAmount))
+                  }
                 </span>
               </div>
             </div>
@@ -167,13 +204,18 @@ function AddStudentDialog({ parents, onSuccess }: { parents: any[]; onSuccess: (
                   firstName: form.firstName,
                   lastName: form.lastName,
                   grade: form.grade || null,
-                  tuitionTier: form.tuitionTier as any,
-                  discountPercent: selectedTier.discount,
-                  monthlyTuitionAmount: selectedTier.amount,
-                  isScholarship: form.tuitionTier === "full_scholarship",
+                  // Map custom -> full tier in DB, store the actual amount
+                  tuitionTier: isCustom ? "full" : form.tuitionTier as any,
+                  discountPercent: effectiveDiscount,
+                  monthlyTuitionAmount: effectiveAmount,
+                  isScholarship: form.tuitionTier === "full_scholarship" || (isCustom && effectiveAmount === 0),
                 })
               }
-              disabled={!form.parentId || !form.firstName || !form.lastName || createMutation.isPending}
+              disabled={
+                !form.parentId || !form.firstName || !form.lastName ||
+                (isCustom && customAmount === "") ||
+                createMutation.isPending
+              }
             >
               {createMutation.isPending ? "Saving..." : t("common.save")}
             </Button>

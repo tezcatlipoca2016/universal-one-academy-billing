@@ -118,3 +118,33 @@
 - [x] Scholarship status: Active, Warning, Probation, Revoked
 - [x] Warning history timeline per student
 - [x] Bulk warning send to multiple scholarship students
+
+## New Features (Round 5 — Roles, Attendance, Access Control)
+
+- [ ] Three-tier role system: super_admin, admin, staff
+- [ ] Super Admin: full access to everything including all financial data
+- [ ] Admin: access to most features, financial data hidden behind PIN (5150)
+- [ ] Staff: no access to Payments, Reports, tuition amounts, or financial totals
+- [ ] Team invite system: send invite by email with role selection
+- [ ] Team Management page: list members, change roles, revoke access
+- [ ] Role-based navigation: Staff sees only Parents, Students, Attendance, Reminders, Templates, Scholarships
+- [ ] Backend procedures enforce role checks on financial queries
+- [ ] PIN-protected (5150) amount reveal component for Admin-visible financial fields
+- [ ] Attendance module: daily attendance calendar per student/class
+- [ ] Mark attendance: present, absent, tardy, excused
+- [ ] Attendance calendar view with color-coded days
+- [ ] Absence counter per student with threshold alerts
+- [ ] Automatic parent notification when student is absent or tardy
+- [ ] Violation message templates for absences and tardiness
+- [ ] Attendance report per student showing monthly summary
+- [x] Custom amount entry in tuition tier dropdown — "Custom Amount" option shows a manual MXN input field
+- [x] Three-tier role system: Super Admin, Admin, Staff
+- [x] Team invite system with 7-day expiring links
+- [x] Role-based nav: Staff cannot see financial pages
+- [x] PIN-protected amount reveal (PIN: 5150) for Admin role
+- [x] Attendance calendar view with click-to-cycle status
+- [x] Bulk mark all present per day
+- [x] Monthly summary table with attendance rate
+- [x] Absence alerts for students with 3+ absences
+- [x] Absence notice generator in EN/ES
+- [x] JoinTeam invite acceptance page
