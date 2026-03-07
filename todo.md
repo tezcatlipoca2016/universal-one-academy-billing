@@ -148,3 +148,15 @@
 - [x] Absence alerts for students with 3+ absences
 - [x] Absence notice generator in EN/ES
 - [x] JoinTeam invite acceptance page
+
+## New Features (Round 6 — Email Delivery)
+
+- [ ] Store Namecheap SMTP credentials as environment secrets
+- [ ] Install nodemailer and wire Namecheap SMTP (mail.privateemail.com:465)
+- [ ] Build shared email service (sendEmail helper) used across all flows
+- [ ] Wire reminders: send real email on 7-day, due-day, and every-3-day overdue triggers
+- [ ] Wire receipts: email PDF receipt to parent on payment recorded
+- [ ] Wire bulk email: send to selected late parents via email service
+- [ ] Wire scholarship warnings: email warning letter to parent on violation log
+- [ ] Wire team invites: email invite link to new staff member
+- [ ] Wire thank you letters: email thank you on full payment

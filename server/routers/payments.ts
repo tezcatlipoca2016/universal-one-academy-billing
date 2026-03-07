@@ -15,6 +15,12 @@ import {
 } from "../db";
 import { storagePut } from "../storage";
 import { generateReceiptPDF, generateThankYouLetterContent } from "../services/documents";
+import { sendEmail, buildThankYouEmail } from "../services/email";
+
+function formatMXNAmount(amount: string | number): string {
+  const num = typeof amount === "string" ? parseFloat(amount) : amount;
+  return new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(num) + " MXN";
+}
 
 export const paymentsRouter = router({
   list: protectedProcedure.query(async () => {
@@ -108,10 +114,30 @@ export const paymentsRouter = router({
         console.error("[Receipt] Failed to generate receipt:", err);
       }
 
+      // Send receipt email to parent
+      if (parent.email && receiptUrl) {
+        try {
+          const lang = (parent.preferredLanguage ?? "en") as "en" | "es";
+          const receiptSubject = lang === "es"
+            ? `Recibo de Pago — ${invoice.invoiceNumber}`
+            : `Payment Receipt — ${invoice.invoiceNumber}`;
+          const receiptBody = lang === "es"
+            ? `<p>Estimado/a <strong>${parent.firstName} ${parent.lastName}</strong>,</p><p>Adjunto encontrará su recibo de pago por <strong>${formatMXNAmount(input.amount)}</strong> correspondiente a la factura <strong>${invoice.invoiceNumber}</strong>.</p><p>Gracias por su pago.</p>`
+            : `<p>Dear <strong>${parent.firstName} ${parent.lastName}</strong>,</p><p>Please find attached your payment receipt for <strong>${formatMXNAmount(input.amount)}</strong> for invoice <strong>${invoice.invoiceNumber}</strong>.</p><p>Thank you for your payment.</p>`;
+          await sendEmail({
+            to: parent.email,
+            subject: receiptSubject,
+            html: `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;padding:24px;">${receiptBody}<p><a href="${receiptUrl}" style="display:inline-block;padding:10px 20px;background:#1e3a5f;color:#fff;border-radius:4px;text-decoration:none;">Download Receipt</a></p></body></html>`,
+          });
+        } catch (err) {
+          console.error("[Email] Failed to send receipt email:", err);
+        }
+      }
+
       // Generate thank you letter if fully paid
       if (newStatus === "paid") {
         try {
-          const lang = parent.preferredLanguage ?? "en";
+          const lang = (parent.preferredLanguage ?? "en") as "en" | "es";
           const letterContent = generateThankYouLetterContent({
             parent,
             invoice,
@@ -124,8 +150,20 @@ export const paymentsRouter = router({
             language: lang,
             content: letterContent,
           });
+          // Send thank you email
+          if (parent.email) {
+            const { subject, html } = buildThankYouEmail({
+              parentName: `${parent.firstName} ${parent.lastName}`,
+              studentName: "your student",
+              invoiceNumber: invoice.invoiceNumber,
+              amount: formatMXNAmount(newPaidAmount),
+              paymentDate: new Date().toLocaleDateString(lang === "es" ? "es-MX" : "en-US"),
+              lang,
+            });
+            await sendEmail({ to: parent.email, subject, html });
+          }
         } catch (err) {
-          console.error("[ThankYou] Failed to generate letter:", err);
+          console.error("[ThankYou] Failed to generate/send letter:", err);
         }
       }
 

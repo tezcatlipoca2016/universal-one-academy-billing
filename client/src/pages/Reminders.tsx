@@ -50,7 +50,7 @@ export default function Reminders() {
   const [pauseTarget, setPauseTarget] = useState<{ id: number; label: string } | null>(null);
   const [pauseReason, setPauseReason] = useState("");
 
-  const processMutation = trpc.reminders.processDue.useMutation({
+  const processMutation = trpc.reminders.processPending.useMutation({
     onSuccess: (data: any) => {
       toast.success(`Processed ${data.processed} reminders`);
       refetch();
@@ -66,7 +66,7 @@ export default function Reminders() {
     onError: (err) => toast.error(err.message),
   });
 
-  const pauseMutation = trpc.templates.pauseReminder.useMutation({
+  const pauseMutation = trpc.reminders.pause.useMutation({
     onSuccess: () => {
       toast.success("Reminder paused");
       setPauseTarget(null);
@@ -76,7 +76,7 @@ export default function Reminders() {
     onError: (err) => toast.error(err.message),
   });
 
-  const resumeMutation = trpc.templates.resumeReminder.useMutation({
+  const resumeMutation = trpc.reminders.resume.useMutation({
     onSuccess: () => {
       toast.success("Reminder resumed");
       refetch();
@@ -90,7 +90,7 @@ export default function Reminders() {
       return;
     }
     if (!pauseTarget) return;
-    pauseMutation.mutate({ reminderId: pauseTarget.id, reason: pauseReason.trim() });
+    pauseMutation.mutate({ id: pauseTarget.id, reason: pauseReason.trim() });
   };
 
   const pending = (reminders as any[]).filter((r) => r.status === "pending");
@@ -194,7 +194,7 @@ export default function Reminders() {
                       variant="outline"
                       size="sm"
                       className="h-7 text-xs gap-1 shrink-0 border-green-300 text-green-700 hover:bg-green-50"
-                      onClick={() => resumeMutation.mutate({ reminderId: rem.id })}
+                      onClick={() => resumeMutation.mutate({ id: rem.id })}
                       disabled={resumeMutation.isPending}
                     >
                       <PlayCircle className="h-3 w-3" />
