@@ -305,8 +305,9 @@ export const scholarshipsRouter = router({
         studentId: z.number(),
         parentId: z.number(),
         name: z.string().min(1),
-        tuitionTier: z.enum(["full","discount_10","discount_20","discount_25","discount_50","discount_75","full_scholarship"]),
+        tuitionTier: z.enum(["full","discount_10","discount_20","discount_25","discount_30","discount_40","discount_50","discount_60","discount_75","discount_80","discount_85","discount_90","full_scholarship","custom"]),
         discountPercent: z.number().min(0).max(100),
+        monthlyAmount: z.number().min(0).optional(),
         startDate: z.string(),
         endDate: z.string().optional(),
         conditions: z.string().optional(),
@@ -321,7 +322,7 @@ export const scholarshipsRouter = router({
         studentId: input.studentId,
         parentId: input.parentId,
         name: input.name,
-        tuitionTier: input.tuitionTier,
+        tuitionTier: input.tuitionTier as any,
         discountPercent: String(input.discountPercent),
         startDate: new Date(input.startDate),
         endDate: input.endDate ? new Date(input.endDate) : undefined,
@@ -331,8 +332,9 @@ export const scholarshipsRouter = router({
       });
 
       // Mark student as scholarship
+      const monthlyTuitionAmount = input.monthlyAmount ?? (15000 * (1 - input.discountPercent / 100));
       await db.update(students)
-        .set({ isScholarship: true, tuitionTier: input.tuitionTier, discountPercent: String(input.discountPercent) })
+        .set({ isScholarship: true, tuitionTier: input.tuitionTier as any, discountPercent: String(input.discountPercent), monthlyTuitionAmount: String(monthlyTuitionAmount) })
         .where(eq(students.id, input.studentId));
 
       return { id: (result as any).insertId };

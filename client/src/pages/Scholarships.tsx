@@ -48,9 +48,16 @@ const TUITION_TIERS = [
   { value: "discount_10",      label: "10% Discount",           discount: 10,  amount: 13500 },
   { value: "discount_20",      label: "20% Discount",           discount: 20,  amount: 12000 },
   { value: "discount_25",      label: "25% Discount",           discount: 25,  amount: 11250 },
+  { value: "discount_30",      label: "30% Discount",           discount: 30,  amount: 10500 },
+  { value: "discount_40",      label: "40% Discount",           discount: 40,  amount: 9000  },
   { value: "discount_50",      label: "50% Discount",           discount: 50,  amount: 7500  },
+  { value: "discount_60",      label: "60% Discount",           discount: 60,  amount: 6000  },
   { value: "discount_75",      label: "75% Discount",           discount: 75,  amount: 3750  },
+  { value: "discount_80",      label: "80% Discount",           discount: 80,  amount: 3000  },
+  { value: "discount_85",      label: "85% Discount",           discount: 85,  amount: 2250  },
+  { value: "discount_90",      label: "90% Discount",           discount: 90,  amount: 1500  },
   { value: "full_scholarship", label: "Full Scholarship (100%)",discount: 100, amount: 0     },
+  { value: "custom",           label: "Custom Amount",          discount: -1,  amount: -1    },
 ];
 
 const VIOLATION_TYPES = [
@@ -87,6 +94,7 @@ function AddScholarshipDialog({ onSuccess }: { onSuccess: () => void }) {
     parentId: "",
     name: "",
     tuitionTier: "full_scholarship",
+    customAmount: "",
     startDate: new Date().toISOString().split("T")[0],
     endDate: "",
     conditions: "",
@@ -95,7 +103,13 @@ function AddScholarshipDialog({ onSuccess }: { onSuccess: () => void }) {
 
   const { data: students = [] } = trpc.students.list.useQuery();
   const { data: parents = [] } = trpc.parents.list.useQuery();
-  const selectedTier = TUITION_TIERS.find((t) => t.value === form.tuitionTier) ?? TUITION_TIERS[6];
+  const selectedTier = TUITION_TIERS.find((t) => t.value === form.tuitionTier) ?? TUITION_TIERS[12];
+  const isCustom = form.tuitionTier === "custom";
+  const customAmountNum = parseFloat(form.customAmount) || 0;
+  const effectiveAmount = isCustom ? customAmountNum : selectedTier.amount;
+  const effectiveDiscount = isCustom
+    ? customAmountNum > 0 ? Math.round((1 - customAmountNum / 15000) * 100) : 0
+    : selectedTier.discount;
 
   const createMutation = trpc.scholarships.create.useMutation({
     onSuccess: () => {
@@ -172,18 +186,32 @@ function AddScholarshipDialog({ onSuccess }: { onSuccess: () => void }) {
                 ))}
               </SelectContent>
             </Select>
+            {isCustom && (
+              <div className="mt-2 space-y-1">
+                <Label>Custom Monthly Amount (MXN) *</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  max="15000"
+                  step="50"
+                  placeholder="e.g. 8500"
+                  value={form.customAmount}
+                  onChange={(e) => setForm({ ...form, customAmount: e.target.value })}
+                />
+              </div>
+            )}
             <div className="p-3 rounded-lg bg-muted/50 border text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Monthly amount due:</span>
-                <span className={`font-bold ${selectedTier.amount === 0 ? "text-green-600" : "text-primary"}`}>
-                  {selectedTier.amount === 0 ? "FREE (Full Scholarship)" : formatMXN(selectedTier.amount)}
+                <span className={`font-bold ${effectiveAmount === 0 ? "text-green-600" : "text-primary"}`}>
+                  {effectiveAmount === 0 ? "FREE (Full Scholarship)" : isCustom && !form.customAmount ? "Enter amount above" : formatMXN(effectiveAmount)}
                 </span>
               </div>
-              {selectedTier.discount > 0 && (
+              {effectiveDiscount > 0 && (
                 <div className="flex justify-between mt-1">
-                  <span className="text-muted-foreground">Academy contribution:</span>
+                  <span className="text-muted-foreground">Discount applied:</span>
                   <span className="font-medium text-amber-600">
-                    {formatMXN(15000 * selectedTier.discount / 100)}/mo
+                    {effectiveDiscount}% off — saving {formatMXN(15000 - effectiveAmount)}/mo
                   </span>
                 </div>
               )}
@@ -230,7 +258,8 @@ function AddScholarshipDialog({ onSuccess }: { onSuccess: () => void }) {
                   parentId: parseInt(form.parentId),
                   name: form.name,
                   tuitionTier: form.tuitionTier as any,
-                  discountPercent: selectedTier.discount,
+                  discountPercent: effectiveDiscount,
+                  monthlyAmount: effectiveAmount >= 0 ? effectiveAmount : undefined,
                   startDate: form.startDate,
                   endDate: form.endDate || undefined,
                   conditions: form.conditions || undefined,

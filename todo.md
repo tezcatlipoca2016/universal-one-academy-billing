@@ -186,3 +186,4 @@
 - [ ] Delete parent with confirmation dialog (warns if has active invoices)
 - [ ] Delete individual parent with confirmation dialog
 - [ ] Delete individual student with confirmation dialog
+- [ ] Add 80%, 85%, 90% tiers and custom manual amount to Scholarships page tuition dropdown
