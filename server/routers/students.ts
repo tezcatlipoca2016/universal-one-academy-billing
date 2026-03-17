@@ -5,6 +5,7 @@ import {
   getStudentById,
   createStudent,
   updateStudent,
+  deleteStudent,
   getStatusHistory,
   createStatusHistory,
 } from "../db";
@@ -73,6 +74,13 @@ export const studentsRouter = router({
       }
 
       await updateStudent(input.id, input.data as any);
+      return { success: true };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await deleteStudent(input.id);
       return { success: true };
     }),
 });

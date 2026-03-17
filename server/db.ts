@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, lte, or, sql, isNull, ne } from "drizzle-orm";
+import mysql2 from "mysql2";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   InsertUser,
@@ -31,7 +32,18 @@ let _db: ReturnType<typeof drizzle> | null = null;
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      // Use a connection pool with keep-alive to prevent ECONNRESET on idle connections
+      const pool = mysql2.createPool({
+        uri: process.env.DATABASE_URL,
+        waitForConnections: true,
+        connectionLimit: 10,
+        queueLimit: 0,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 10000,
+        connectTimeout: 30000,
+      });
+      _db = drizzle(pool);
+      console.log("[Database] Connection pool created with keep-alive");
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
@@ -141,6 +153,12 @@ export async function updateStudent(id: number, data: Partial<InsertStudent>) {
   const db = await getDb();
   if (!db) throw new Error("DB not available");
   await db.update(students).set(data).where(eq(students.id, id));
+}
+
+export async function deleteStudent(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  await db.delete(students).where(eq(students.id, id));
 }
 
 // ─── Fee Categories ───────────────────────────────────────────────────────────

@@ -160,3 +160,29 @@
 - [ ] Wire scholarship warnings: email warning letter to parent on violation log
 - [ ] Wire team invites: email invite link to new staff member
 - [ ] Wire thank you letters: email thank you on full payment
+
+## Bug Fixes
+
+- [ ] Fix OAuth callback error ("OAuth callback failed") preventing user login
+
+## Bug Fixes & Improvements (Round 7)
+
+- [ ] Fix OAuth callback ECONNRESET — upgrade DB to keep-alive connection pool
+- [ ] Auto-fill scholarship price when tuition tier is selected (e.g. 50% = 7,500 MXN auto-populated)
+- [ ] Edit student profile (name, grade, tier, discount, notes)
+- [ ] Delete student with confirmation dialog
+- [ ] Edit parent profile (name, contact, payment preferences, notes)
+- [ ] Delete parent with confirmation dialog (warns if has active invoices)
+
+## Bug Fixes & Improvements (Round 7)
+
+- [ ] Fix OAuth callback ECONNRESET — upgrade DB to keep-alive connection pool
+- [ ] Expand tuition tiers: Full price, 10%, 20%, 30%, 40%, 50%, 60%, 70%, 80%, 90% discount + Custom Amount
+- [ ] Auto-fill scholarship price when tier selected (e.g. 30% off = 10,500 MXN auto-populated)
+- [ ] Custom amount field: enter exact MXN amount, auto-calculate discount %
+- [ ] Edit student profile (name, grade, tier, discount, notes)
+- [ ] Delete student with confirmation dialog
+- [ ] Edit parent profile (name, contact, payment preferences, notes)
+- [ ] Delete parent with confirmation dialog (warns if has active invoices)
+- [ ] Delete individual parent with confirmation dialog
+- [ ] Delete individual student with confirmation dialog
