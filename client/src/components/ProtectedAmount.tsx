@@ -9,7 +9,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-const FINANCIAL_PIN = "5150";
+const FINANCIAL_PIN = "110413";
 // Session-level PIN unlock — once entered correctly, stays unlocked for the session
 let sessionUnlocked = false;
 
@@ -20,16 +20,15 @@ interface ProtectedAmountProps {
 }
 
 /**
- * Shows a blurred/hidden amount for staff users.
- * Super Admin and Admin users can reveal by entering PIN 5150.
+ * Shows a fully hidden amount for Admin users until PIN 110413 is entered.
  * Staff users see "••••••" and cannot reveal.
+ * Super Admin always sees amounts without PIN.
  * Once unlocked in a session, all amounts stay visible until page reload.
  */
 export function ProtectedAmount({ value, className = "", size = "md" }: ProtectedAmountProps) {
   const { user } = useAuth();
   const role = (user?.role as string) ?? "user";
   const isSuperAdmin = role === "super_admin";
-  const isAdmin = role === "admin";
   const isStaff = role === "staff";
 
   // Super admins always see amounts
@@ -74,7 +73,6 @@ function PinProtectedAmount({ value, className, size }: ProtectedAmountProps) {
 
   const handleHide = () => {
     setRevealed(false);
-    // Note: we don't reset sessionUnlocked — other amounts stay revealed
   };
 
   const handlePinSubmit = () => {
@@ -113,13 +111,30 @@ function PinProtectedAmount({ value, className, size }: ProtectedAmountProps) {
       <PopoverTrigger asChild>
         <button
           onClick={handleReveal}
-          className={`inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors group ${className}`}
+          className={`inline-flex items-center gap-1.5 transition-colors group ${className}`}
           title="Click to reveal (PIN required)"
         >
-          <span className={`tracking-widest blur-[3px] group-hover:blur-[2px] transition-all ${sizeClass}`}>
-            {value}
+          {/* Fully opaque black bar — numbers completely invisible */}
+          <span
+            className={`relative inline-flex items-center ${sizeClass}`}
+            aria-hidden="true"
+          >
+            {/* Hidden text for layout sizing */}
+            <span className="invisible select-none pointer-events-none">{value}</span>
+            {/* Solid overlay — completely hides the text */}
+            <span
+              className="absolute inset-0 rounded"
+              style={{
+                background: "linear-gradient(135deg, #1e293b 0%, #334155 100%)",
+                filter: "blur(0px)",
+              }}
+            />
+            {/* Lock icon centered on the bar */}
+            <span className="absolute inset-0 flex items-center justify-center">
+              <Lock className="h-3 w-3 text-slate-400 group-hover:text-slate-200 transition-colors" />
+            </span>
           </span>
-          <Eye className="h-3.5 w-3.5 opacity-50 group-hover:opacity-100 shrink-0" />
+          <Eye className="h-3.5 w-3.5 text-muted-foreground opacity-50 group-hover:opacity-100 shrink-0 transition-opacity" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64 p-4" side="top">
@@ -132,8 +147,8 @@ function PinProtectedAmount({ value, className, size }: ProtectedAmountProps) {
             ref={inputRef}
             type="password"
             inputMode="numeric"
-            maxLength={4}
-            placeholder="••••"
+            maxLength={6}
+            placeholder="••••••"
             value={pin}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
             onKeyDown={(e) => e.key === "Enter" && handlePinSubmit()}
@@ -146,7 +161,7 @@ function PinProtectedAmount({ value, className, size }: ProtectedAmountProps) {
             <Button variant="outline" size="sm" className="flex-1" onClick={() => { setOpen(false); setPin(""); }}>
               Cancel
             </Button>
-            <Button size="sm" className="flex-1" onClick={handlePinSubmit} disabled={pin.length !== 4}>
+            <Button size="sm" className="flex-1" onClick={handlePinSubmit} disabled={pin.length !== 6}>
               Reveal
             </Button>
           </div>

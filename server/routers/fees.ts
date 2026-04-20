@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
-import { getAllFeeCategories, createFeeCategory, updateFeeCategory } from "../db";
+import { getAllFeeCategories, createFeeCategory, updateFeeCategory, deleteFeeCategory } from "../db";
 
 export const feesRouter = router({
   list: protectedProcedure.query(async () => {
@@ -36,6 +36,13 @@ export const feesRouter = router({
     }))
     .mutation(async ({ input }) => {
       await updateFeeCategory(input.id, input.data as any);
+      return { success: true };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await deleteFeeCategory(input.id);
       return { success: true };
     }),
 });

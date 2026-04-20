@@ -6,7 +6,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { StatusBadge } from "@/components/StatusBadge";
+import { StatusBadge, getInvoiceRowAccent } from "@/components/StatusBadge";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +24,16 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Search, Trash2, ChevronRight, AlertTriangle } from "lucide-react";
+import { Plus, Search, Trash2, ChevronRight, MoreVertical, CheckCircle2, Clock, MinusCircle, AlertTriangle, XCircle, FileText } from "lucide-react";
+import { CreateFamilyInvoiceDialog } from "@/components/CreateFamilyInvoiceDialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const FEE_TYPES = [
   { value: "tuition", label: "Tuition" },
@@ -33,6 +42,7 @@ const FEE_TYPES = [
   { value: "physical_inscription", label: "Physical Inscription" },
   { value: "damaged_property", label: "Damaged Property" },
   { value: "misc", label: "Miscellaneous" },
+  { value: "custom_fee", label: "✏️ Custom Fee (enter your own title)" },
 ];
 
 const STATUS_FILTERS = [
@@ -48,6 +58,7 @@ interface LineItem {
   description: string;
   descriptionEs: string;
   quantity: number;
+  feeType?: string;
   unitPrice: string;
   feeCategoryId?: number | null;
 }
@@ -171,15 +182,39 @@ function CreateInvoiceDialog({ parents, students, feeCategories, defaultParentId
             </div>
             <div className="space-y-2">
               {lineItems.map((item, idx) => (
-                <div key={idx} className="border rounded-lg p-3 space-y-2">
+                <div key={idx} className={`border rounded-lg p-3 space-y-2 ${item.feeType === "custom_fee" ? "border-amber-300 bg-amber-50/30" : ""}`}>
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2 space-y-1">
-                      <Label className="text-xs">Fee Category</Label>
-                      <Select value={item.feeCategoryId ? String(item.feeCategoryId) : "custom"} onValueChange={(v) => updateLineItem(idx, "feeCategoryId", v === "custom" ? null : parseInt(v))}>
-                        <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select or custom..." /></SelectTrigger>
+                      <Label className="text-xs">Fee Type</Label>
+                      <Select
+                        value={item.feeType || (item.feeCategoryId ? "category_" + item.feeCategoryId : "misc")}
+                        onValueChange={(v) => {
+                          if (v === "custom_fee") {
+                            updateLineItem(idx, "feeType", "custom_fee");
+                            updateLineItem(idx, "feeCategoryId", null);
+                          } else {
+                            const cat = feeCategories.find((c: any) => c.id === parseInt(v.replace("category_", "")));
+                            if (cat) {
+                              const updated = [...lineItems];
+                              updated[idx] = { ...updated[idx], feeType: v, feeCategoryId: cat.id, description: cat.name, descriptionEs: cat.nameEs ?? cat.name };
+                              if (cat.defaultAmount) updated[idx].unitPrice = cat.defaultAmount;
+                              setLineItems(updated);
+                            } else {
+                              const ft = FEE_TYPES.find(f => f.value === v);
+                              const updated = [...lineItems];
+                              updated[idx] = { ...updated[idx], feeType: v, feeCategoryId: null, description: ft?.label !== "✏️ Custom Fee (enter your own title)" ? (ft?.label ?? "") : "" };
+                              setLineItems(updated);
+                            }
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select fee type..." /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="custom">Custom</SelectItem>
-                          {feeCategories.map((c: any) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                          {FEE_TYPES.map((ft) => <SelectItem key={ft.value} value={ft.value}>{ft.label}</SelectItem>)}
+                          {feeCategories.length > 0 && <>
+                            <div className="px-2 py-1 text-xs text-muted-foreground font-medium border-t mt-1 pt-2">Saved Categories</div>
+                            {feeCategories.map((c: any) => <SelectItem key={c.id} value={`category_${c.id}`}>{c.name}</SelectItem>)}
+                          </>}
                         </SelectContent>
                       </Select>
                     </div>
@@ -190,8 +225,19 @@ function CreateInvoiceDialog({ parents, students, feeCategories, defaultParentId
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2 space-y-1">
-                      <Label className="text-xs">{t("invoices.description")} (EN) *</Label>
-                      <Input className="h-8 text-xs" value={item.description} onChange={(e) => updateLineItem(idx, "description", e.target.value)} placeholder="Description..." />
+                      <Label className="text-xs">
+                        {item.feeType === "custom_fee" ? (
+                          <span className="text-amber-700 font-semibold">✏️ Custom Fee Title (EN) *</span>
+                        ) : (
+                          <>{t("invoices.description")} (EN) *</>
+                        )}
+                      </Label>
+                      <Input
+                        className={`h-8 text-xs ${item.feeType === "custom_fee" ? "border-amber-400 focus:border-amber-500" : ""}`}
+                        value={item.description}
+                        onChange={(e) => updateLineItem(idx, "description", e.target.value)}
+                        placeholder={item.feeType === "custom_fee" ? "e.g. Field Trip, Lab Fee, Uniform..." : "Description..."}
+                      />
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs">{t("invoices.unitPrice")} (MXN) *</Label>
@@ -256,6 +302,23 @@ export default function Invoices() {
   const { data: parents = [] } = trpc.parents.list.useQuery();
   const { data: students = [] } = trpc.students.list.useQuery();
   const { data: feeCategories = [] } = trpc.fees.list.useQuery();
+  const utils = trpc.useUtils();
+
+  const updateStatus = trpc.invoices.update.useMutation({
+    onMutate: async ({ id, data }) => {
+      await utils.invoices.list.cancel();
+      const prev = utils.invoices.list.getData();
+      utils.invoices.list.setData(undefined, (old: any) =>
+        old?.map((inv: any) => inv.id === id ? { ...inv, ...(data as any) } : inv)
+      );
+      return { prev };
+    },
+    onError: (_err, _vars, ctx) => {
+      utils.invoices.list.setData(undefined, ctx?.prev);
+      toast.error("Failed to update status");
+    },
+    onSettled: () => utils.invoices.list.invalidate(),
+  });
 
   const parentMap = Object.fromEntries(parents.map((p: any) => [p.id, p]));
 
@@ -279,13 +342,21 @@ export default function Invoices() {
             {overdueCount > 0 && <span className="text-red-600 font-medium"> · {overdueCount} overdue</span>}
           </p>
         </div>
-        <CreateInvoiceDialog
-          parents={parents}
-          students={students}
-          feeCategories={feeCategories}
-          defaultParentId={defaultParentId}
-          onSuccess={refetch}
-        />
+        <div className="flex items-center gap-2">
+          <CreateFamilyInvoiceDialog
+            parents={parents}
+            students={students}
+            feeCategories={feeCategories}
+            onSuccess={refetch}
+          />
+          <CreateInvoiceDialog
+            parents={parents}
+            students={students}
+            feeCategories={feeCategories}
+            defaultParentId={defaultParentId}
+            onSuccess={refetch}
+          />
+        </div>
       </div>
 
       <div className="flex gap-3 flex-wrap">
@@ -309,31 +380,87 @@ export default function Invoices() {
             const parent = parentMap[inv.parentId];
             const balance = parseFloat(inv.totalAmount) - parseFloat(inv.paidAmount ?? "0");
             const isDebt = inv.status === "overdue" || inv.status === "escalated";
+
+            const STATUS_OPTIONS = [
+              { value: "pending",   label: "Pending",   Icon: Clock,          className: "text-yellow-700" },
+              { value: "partial",   label: "Partial",   Icon: MinusCircle,    className: "text-blue-700" },
+              { value: "paid",      label: "Paid",      Icon: CheckCircle2,   className: "text-green-700" },
+              { value: "overdue",   label: "Overdue",   Icon: AlertTriangle,  className: "text-red-700" },
+              { value: "escalated", label: "Escalated", Icon: AlertTriangle,  className: "text-red-900" },
+              { value: "draft",     label: "Draft",     Icon: FileText,       className: "text-slate-600" },
+              { value: "cancelled", label: "Cancelled", Icon: XCircle,        className: "text-gray-500" },
+            ];
+
             return (
               <div
                 key={inv.id}
-                className={`flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-muted/30 cursor-pointer transition-colors ${isDebt ? "border-red-200 bg-red-50/20" : ""}`}
+                className={`flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-muted/30 cursor-pointer transition-colors overflow-hidden ${getInvoiceRowAccent(inv.status)} ${isDebt ? "bg-red-50/20" : ""}`}
                 onClick={() => setLocation(`/invoices/${inv.id}`)}
               >
                 <div className="flex items-center gap-4 min-w-0">
-                  {isDebt && <AlertTriangle className="h-4 w-4 text-red-500 shrink-0 debt-indicator" />}
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-semibold text-sm">{inv.invoiceNumber}</p>
                       {inv.periodLabel && <span className="text-xs text-muted-foreground">({inv.periodLabel})</span>}
+                      <span className="sm:hidden">
+                        <StatusBadge status={inv.status} lang={language} variant="invoice" />
+                      </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       {parent ? `${parent.firstName} ${parent.lastName}` : "Unknown"} · Due {new Date(inv.dueDate).toLocaleDateString()}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-4 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right">
                     <p className="text-sm font-bold">{formatMXNShort(inv.totalAmount)}</p>
-                    {balance > 0 && <p className="text-xs text-red-600">Balance: {formatMXNShort(balance)}</p>}
+                    {balance > 0 && <p className="text-xs text-red-600 font-medium">Bal: {formatMXNShort(balance)}</p>}
                   </div>
-                  <StatusBadge status={inv.status} lang={language} />
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  <span className="hidden sm:inline-flex">
+                    <StatusBadge status={inv.status} lang={language} variant="invoice" />
+                  </span>
+                  {/* Quick status dropdown — stops row click propagation */}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
+                        title="Change status"
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenuLabel className="text-xs text-muted-foreground">Change Status</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {STATUS_OPTIONS.map(({ value, label, Icon, className }) => (
+                        <DropdownMenuItem
+                          key={value}
+                          disabled={inv.status === value}
+                          className={`gap-2 text-sm ${inv.status === value ? "opacity-50 cursor-default" : "cursor-pointer"}`}
+                          onClick={() => {
+                            updateStatus.mutate(
+                              { id: inv.id, data: { status: value as any } },
+                              { onSuccess: () => toast.success(`Invoice marked as ${label}`) }
+                            );
+                          }}
+                        >
+                          <Icon className={`h-3.5 w-3.5 ${className}`} />
+                          <span>{label}</span>
+                          {inv.status === value && <span className="ml-auto text-xs text-muted-foreground">current</span>}
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="gap-2 text-sm cursor-pointer"
+                        onClick={() => setLocation(`/invoices/${inv.id}`)}
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        Open Invoice
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
             );

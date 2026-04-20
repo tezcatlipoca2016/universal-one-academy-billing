@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
+import { sendEmail } from "../services/email";
 import {
   getAllParents,
   getParentById,
@@ -15,6 +16,7 @@ import {
   getInvoicesByParent,
   getPaymentsByParent,
   getThankYouLettersByParent,
+  getActivityByParent,
 } from "../db";
 
 const parentSchema = z.object({
@@ -116,4 +118,29 @@ export const parentsRouter = router({
   getStatusHistory: protectedProcedure.input(z.object({ parentId: z.number() })).query(async ({ input }) => {
     return getStatusHistory("parent", input.parentId);
   }),
+
+  sendEmail: protectedProcedure
+    .input(z.object({
+      parentId: z.number(),
+      subject: z.string().min(1),
+      body: z.string().min(1),
+    }))
+    .mutation(async ({ input }) => {
+      const parent = await getParentById(input.parentId);
+      if (!parent) throw new Error("Parent not found");
+      if (!parent.email) throw new Error("Parent has no email address on file");
+      const result = await sendEmail({
+        to: parent.email,
+        subject: input.subject,
+        html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#333;">${input.body.replace(/\n/g, "<br/>")}</div>`,
+      });
+      if (!result.success) throw new Error(result.error || "Failed to send email");
+      return { success: true, messageId: result.messageId };
+    }),
+
+  getActivity: protectedProcedure
+    .input(z.object({ parentId: z.number() }))
+    .query(async ({ input }) => {
+      return getActivityByParent(input.parentId);
+    }),
 });

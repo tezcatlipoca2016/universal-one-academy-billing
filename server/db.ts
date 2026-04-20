@@ -14,6 +14,11 @@ import {
   parentNotes,
   statusHistory,
   thankYouLetters,
+  studentOffers,
+  scholarships,
+  scholarshipViolations,
+  attendance,
+  type InsertStudentOffer,
   type InsertParent,
   type InsertStudent,
   type InsertFeeCategory,
@@ -28,12 +33,22 @@ import {
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
+let _pool: ReturnType<typeof mysql2.createPool> | null = null;
+
+export function resetDbConnection() {
+  if (_pool) {
+    try { _pool.end(() => {}); } catch { /* ignore */ }
+    _pool = null;
+  }
+  _db = null;
+  console.log("[Database] Connection reset — will reconnect on next query");
+}
 
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
       // Use a connection pool with keep-alive to prevent ECONNRESET on idle connections
-      const pool = mysql2.createPool({
+      _pool = mysql2.createPool({
         uri: process.env.DATABASE_URL,
         waitForConnections: true,
         connectionLimit: 10,
@@ -42,7 +57,7 @@ export async function getDb() {
         keepAliveInitialDelay: 10000,
         connectTimeout: 30000,
       });
-      _db = drizzle(pool);
+      _db = drizzle(_pool);
       console.log("[Database] Connection pool created with keep-alive");
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
@@ -158,6 +173,31 @@ export async function updateStudent(id: number, data: Partial<InsertStudent>) {
 export async function deleteStudent(id: number) {
   const db = await getDb();
   if (!db) throw new Error("DB not available");
+  // 1. Delete attendance records
+  await db.delete(attendance).where(eq(attendance.studentId, id));
+  // 2. Delete student offers
+  await db.delete(studentOffers).where(eq(studentOffers.studentId, id));
+  // 3. Delete scholarship violations for this student
+  await db.delete(scholarshipViolations).where(eq(scholarshipViolations.studentId, id));
+  // 4. Delete scholarships for this student
+  await db.delete(scholarships).where(eq(scholarships.studentId, id));
+  // 5. Nullify studentId on invoice line items (family invoice lines stay, just unlinked)
+  await db.update(invoiceLineItems).set({ studentId: null }).where(eq(invoiceLineItems.studentId, id));
+  // 6. Get all invoices for this student and cascade delete them
+  const studentInvoices = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.studentId, id));
+  for (const inv of studentInvoices) {
+    const invPayments = await db.select({ id: payments.id }).from(payments).where(eq(payments.invoiceId, inv.id));
+    for (const p of invPayments) {
+      await db.delete(thankYouLetters).where(eq(thankYouLetters.paymentId, p.id));
+    }
+    await db.delete(payments).where(eq(payments.invoiceId, inv.id));
+    await db.delete(paymentReminders).where(eq(paymentReminders.invoiceId, inv.id));
+    await db.delete(invoiceLineItems).where(eq(invoiceLineItems.invoiceId, inv.id));
+    await db.delete(invoices).where(eq(invoices.id, inv.id));
+  }
+  // 7. Nullify studentId on remaining invoices (family invoices where this student was one of many)
+  await db.update(invoices).set({ studentId: null }).where(eq(invoices.studentId, id));
+  // 8. Finally delete the student
   await db.delete(students).where(eq(students.id, id));
 }
 
@@ -178,6 +218,12 @@ export async function updateFeeCategory(id: number, data: Partial<InsertFeeCateg
   const db = await getDb();
   if (!db) throw new Error("DB not available");
   await db.update(feeCategories).set(data).where(eq(feeCategories.id, id));
+}
+
+export async function deleteFeeCategory(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  await db.delete(feeCategories).where(eq(feeCategories.id, id));
 }
 
 // ─── Invoices ─────────────────────────────────────────────────────────────────
@@ -367,6 +413,34 @@ export async function createStatusHistory(data: InsertStatusHistory) {
   await db.insert(statusHistory).values(data);
 }
 
+// Combined activity timeline: all invoice events (payments + status changes) for a parent
+export async function getActivityByParent(parentId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  // Get all invoices for this parent
+  const parentInvoices = await db
+    .select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber })
+    .from(invoices)
+    .where(eq(invoices.parentId, parentId));
+  if (parentInvoices.length === 0) return [];
+  const invoiceMap: Record<number, string> = {};
+  for (const inv of parentInvoices) invoiceMap[inv.id] = inv.invoiceNumber;
+  const invoiceIds = parentInvoices.map((inv) => inv.id);
+  // Fetch all statusHistory rows for these invoices using individual OR conditions
+  const conditions = invoiceIds.map((id) =>
+    and(eq(statusHistory.entityType, "invoice"), eq(statusHistory.entityId, id))
+  );
+  const rows = await db
+    .select()
+    .from(statusHistory)
+    .where(or(...conditions))
+    .orderBy(desc(statusHistory.createdAt));
+  return rows.map((row) => ({
+    ...row,
+    invoiceNumber: invoiceMap[row.entityId] ?? null,
+  }));
+}
+
 // ─── Thank You Letters ────────────────────────────────────────────────────────
 export async function createThankYouLetter(data: InsertThankYouLetter) {
   const db = await getDb();
@@ -540,4 +614,82 @@ export async function getFeeBreakdown() {
     .leftJoin(feeCategories, eq(invoiceLineItems.feeCategoryId, feeCategories.id))
     .groupBy(feeCategories.type);
   return result;
+}
+
+// ─── Estimated Monthly Tuition ─────────────────────────────────────────────────────
+export async function getEstimatedMonthlyTuition() {
+  const db = await getDb();
+  if (!db) return { total: 0, activeCount: 0, breakdown: [] };
+
+  // Sum monthlyTuitionAmount for all active students (not offers)
+  const [totalResult] = await db
+    .select({
+      total: sql<string>`COALESCE(SUM(${students.monthlyTuitionAmount}), 0)`,
+      count: sql<number>`COUNT(*)`,
+    })
+    .from(students)
+    .where(eq(students.status, "active"));
+
+  // Breakdown by tuition tier
+  const breakdown = await db
+    .select({
+      tier: students.tuitionTier,
+      count: sql<number>`COUNT(*)`,
+      subtotal: sql<string>`COALESCE(SUM(${students.monthlyTuitionAmount}), 0)`,
+    })
+    .from(students)
+    .where(eq(students.status, "active"))
+    .groupBy(students.tuitionTier);
+
+  return {
+    total: parseFloat(totalResult?.total ?? "0"),
+    activeCount: Number(totalResult?.count ?? 0),
+    breakdown: breakdown.map((b) => ({
+      tier: b.tier,
+      count: Number(b.count),
+      subtotal: parseFloat(b.subtotal),
+    })),
+  };
+}
+
+// ─── Student Offers ───────────────────────────────────────────────────────────────
+export async function getOffersByStudent(studentId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(studentOffers)
+    .where(eq(studentOffers.studentId, studentId))
+    .orderBy(studentOffers.createdAt);
+}
+
+export async function getAllOffers() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(studentOffers)
+    .orderBy(studentOffers.createdAt);
+}
+
+export async function createStudentOffer(data: InsertStudentOffer) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db.insert(studentOffers).values(data);
+  return result;
+}
+
+export async function updateStudentOffer(
+  id: number,
+  data: Partial<InsertStudentOffer>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(studentOffers).set(data).where(eq(studentOffers.id, id));
+}
+
+export async function deleteStudentOffer(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(studentOffers).where(eq(studentOffers.id, id));
 }

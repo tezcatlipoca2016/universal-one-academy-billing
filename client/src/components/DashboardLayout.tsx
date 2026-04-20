@@ -76,10 +76,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
           <div className="flex flex-col items-center gap-4">
             <div className="w-20 h-20 rounded-2xl overflow-hidden flex items-center justify-center bg-white shadow-md">
-              <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Universal One International Academy" className="w-full h-full object-contain" />
+              <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Uni1 Billing App" className="w-full h-full object-contain" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-center">
-              Universal One International Academy
+              Uni1 Billing App
             </h1>
             <p className="text-sm text-muted-foreground text-center">
               Billing & Invoicing Platform — Sign in to continue
@@ -124,22 +124,25 @@ function DashboardLayoutContent({
 
   const { data: summary } = trpc.dashboard.summary.useQuery();
   const overdueCount = summary?.overdueCount ?? 0;
+  const userRole = (user?.role as string) ?? "user";
+  const isStaffUser = userRole === "staff";
 
-  const menuItems = [
-    { icon: LayoutDashboard, label: t("nav.dashboard"), path: "/" },
-    { icon: Users, label: t("nav.parents"), path: "/parents" },
-    { icon: GraduationCap, label: t("nav.students"), path: "/students" },
-    { icon: FileText, label: t("nav.invoices"), path: "/invoices" },
-    { icon: CreditCard, label: t("nav.payments"), path: "/payments" },
-    { icon: Tag, label: t("nav.fees"), path: "/fees" },
-    { icon: Bell, label: t("nav.reminders"), path: "/reminders" },
-    { icon: Mail, label: "Bulk Messaging", path: "/bulk-email" },
-    { icon: LayoutTemplate, label: "Templates", path: "/templates" },
-    { icon: Award, label: "Scholarships", path: "/scholarships" },
-    { icon: CalendarDays, label: "Attendance", path: "/attendance" },
-    { icon: Receipt, label: t("nav.reports"), path: "/reports" },
-    { icon: Shield, label: "Team", path: "/team" },
+  const allMenuItems = [
+    { icon: LayoutDashboard, label: t("nav.dashboard"), path: "/", adminOnly: false },
+    { icon: Users, label: t("nav.parents"), path: "/parents", adminOnly: false },
+    { icon: GraduationCap, label: t("nav.students"), path: "/students", adminOnly: false },
+    { icon: FileText, label: t("nav.invoices"), path: "/invoices", adminOnly: false },
+    { icon: CreditCard, label: t("nav.payments"), path: "/payments", adminOnly: false },
+    { icon: Tag, label: t("nav.fees"), path: "/fees", adminOnly: false },
+    { icon: Bell, label: t("nav.reminders"), path: "/reminders", adminOnly: false },
+    { icon: Mail, label: "Bulk Messaging", path: "/bulk-email", adminOnly: false },
+    { icon: LayoutTemplate, label: "Templates", path: "/templates", adminOnly: false },
+    { icon: Award, label: "Scholarships", path: "/scholarships", adminOnly: false },
+    { icon: CalendarDays, label: "Attendance", path: "/attendance", adminOnly: false },
+    { icon: Receipt, label: t("nav.reports"), path: "/reports", adminOnly: true },
+    { icon: Shield, label: "Team", path: "/team", adminOnly: false },
   ];
+  const menuItems = isStaffUser ? allMenuItems.filter((item) => !item.adminOnly) : allMenuItems;
 
   const activeMenuItem = menuItems.find((item) => item.path === location);
 
@@ -187,8 +190,8 @@ function DashboardLayoutContent({
                   <div className="w-7 h-7 rounded overflow-hidden flex items-center justify-center bg-white shrink-0">
                     <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Logo" className="w-full h-full object-contain" />
                   </div>
-                  <span className="font-bold text-sm text-sidebar-foreground truncate leading-tight">
-                    Universal One
+                  <span className="font-bold text-xs text-sidebar-foreground truncate leading-tight">
+                    Uni1 Billing App
                   </span>
                 </div>
               )}

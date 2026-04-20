@@ -71,7 +71,7 @@ export default function JoinTeam() {
           <CardContent className="pt-8 text-center space-y-4">
             <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto" />
             <h2 className="text-xl font-bold">You're In!</h2>
-            <p className="text-muted-foreground">Your account has been updated. You now have access to Universal One Academy Billing.</p>
+            <p className="text-muted-foreground">Your account has been updated. You now have access to Universal One International Academy Billing.</p>
             <Button onClick={() => navigate("/dashboard")}>Go to Dashboard</Button>
           </CardContent>
         </Card>
@@ -128,7 +128,7 @@ export default function JoinTeam() {
         <CardHeader className="text-center">
           <img
             src="https://s3.us-east-1.amazonaws.com/static.manus.im/webdev/Logo-uni-one-3fa9b2e4.png"
-            alt="Universal One Academy"
+            alt="Universal One International Academy"
             className="h-20 w-20 mx-auto mb-3 object-contain"
           />
           <CardTitle>You're Invited!</CardTitle>

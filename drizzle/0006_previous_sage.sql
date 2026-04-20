@@ -1,0 +1,1 @@
+ALTER TABLE `statusHistory` ADD `changedByName` varchar(255);

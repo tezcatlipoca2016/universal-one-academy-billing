@@ -1,0 +1,2 @@
+ALTER TABLE `invoiceLineItems` ADD `studentId` int;--> statement-breakpoint
+ALTER TABLE `invoiceLineItems` ADD CONSTRAINT `invoiceLineItems_studentId_students_id_fk` FOREIGN KEY (`studentId`) REFERENCES `students`(`id`) ON DELETE no action ON UPDATE no action;

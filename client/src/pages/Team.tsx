@@ -194,7 +194,7 @@ function InviteDialog({ onSuccess }: { onSuccess: () => void }) {
                 <>
                   <p className="text-green-700">✓ Full access to all modules</p>
                   <p className="text-green-700">✓ Invoices, payments, reports</p>
-                  <p className="text-amber-600">⚠ Financial amounts require PIN (5150)</p>
+                  <p className="text-amber-600">⚠ Financial amounts require PIN to reveal</p>
                   <p className="text-red-600">✗ Cannot invite Admin/Super Admin</p>
                 </>
               )}

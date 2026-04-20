@@ -33,7 +33,66 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Search, Mail, Phone, MessageCircle, AlertTriangle, ChevronRight, Pencil, Trash2 } from "lucide-react";
+import { Plus, Search, Mail, Phone, MessageCircle, AlertTriangle, ChevronRight, Pencil, Trash2, Send } from "lucide-react";
+
+// ─── Send Email Dialog ────────────────────────────────────────────────────────
+function SendEmailDialog({ parent }: { parent: any }) {
+  const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const sendMutation = trpc.parents.sendEmail.useMutation({
+    onSuccess: () => {
+      toast.success(`Email sent to ${parent.email}`);
+      setOpen(false);
+      setSubject("");
+      setBody("");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  if (!parent.email) return null;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs border-blue-200 text-blue-700 hover:bg-blue-50" onClick={(e) => e.stopPropagation()}>
+          <Mail className="h-3.5 w-3.5" />
+          Email
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-lg" onClick={(e) => e.stopPropagation()}>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Mail className="h-4 w-4 text-blue-600" />
+            Send Email to {parent.firstName} {parent.lastName}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3 pt-1">
+          <div className="text-xs text-muted-foreground bg-muted/50 rounded px-3 py-2">
+            To: <span className="font-medium text-foreground">{parent.email}</span>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Subject *</Label>
+            <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Payment Reminder — January 2025" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Message *</Label>
+            <Textarea rows={6} value={body} onChange={(e) => setBody(e.target.value)} placeholder={`Dear ${parent.firstName},\n\n...`} />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button
+              onClick={() => sendMutation.mutate({ parentId: parent.id, subject, body })}
+              disabled={!subject || !body || sendMutation.isPending}
+              className="gap-1.5"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {sendMutation.isPending ? "Sending..." : "Send Email"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const PAYMENT_METHODS = [
   { value: "email", label: "Email" },
@@ -329,8 +388,24 @@ export default function Parents() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                   <StatusBadge status={parent.accountStatus} lang={language} />
+                  {/* Send Email */}
+                  <SendEmailDialog parent={parent} />
+                  {/* Send WhatsApp */}
+                  {parent.whatsappNumber && (
+                    <a
+                      href={`https://wa.me/${parent.whatsappNumber.replace(/[^0-9]/g, "")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs border-green-200 text-green-700 hover:bg-green-50">
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        WhatsApp
+                      </Button>
+                    </a>
+                  )}
                   <EditParentDialog parent={parent} onSuccess={refetch} />
                   <Button
                     variant="ghost"

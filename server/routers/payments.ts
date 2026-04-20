@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { eq, and, desc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   createPayment,
@@ -12,10 +13,13 @@ import {
   createStatusHistory,
   createThankYouLetter,
   getParentById,
+  getStudentById,
+  getDb,
 } from "../db";
+import { messageTemplates } from "../../drizzle/schema";
 import { storagePut } from "../storage";
 import { generateReceiptPDF, generateThankYouLetterContent } from "../services/documents";
-import { sendEmail, buildThankYouEmail } from "../services/email";
+import { sendEmail, buildThankYouEmail, buildReceiptEmail } from "../services/email";
 
 function formatMXNAmount(amount: string | number): string {
   const num = typeof amount === "string" ? parseFloat(amount) : amount;
@@ -85,6 +89,22 @@ export const paymentsRouter = router({
         status: newStatus as any,
       });
 
+      // Log payment event in the activity timeline
+      const methodLabel: Record<string, string> = {
+        stripe: "Stripe", paypal: "PayPal", cash_app: "Cash App",
+        dolla: "Dolla", bank_transfer: "Bank Transfer", cash: "Cash", other: "Other",
+      };
+      await createStatusHistory({
+        entityType: "invoice",
+        entityId: input.invoiceId,
+        fromStatus: oldStatus,
+        toStatus: newStatus,
+        changedBy: ctx.user.id,
+        changedByName: ctx.user.name ?? ctx.user.email ?? "Unknown",
+        eventType: "payment",
+        note: `Payment of ${formatMXNAmount(input.amount)} recorded · ${methodLabel[input.method] ?? input.method}`,
+      });
+
       if (newStatus !== oldStatus) {
         await createStatusHistory({
           entityType: "invoice",
@@ -92,6 +112,8 @@ export const paymentsRouter = router({
           fromStatus: oldStatus,
           toStatus: newStatus,
           changedBy: ctx.user.id,
+          changedByName: ctx.user.name ?? ctx.user.email ?? "Unknown",
+          eventType: "status_change",
         });
       }
 
@@ -114,21 +136,58 @@ export const paymentsRouter = router({
         console.error("[Receipt] Failed to generate receipt:", err);
       }
 
-      // Send receipt email to parent
-      if (parent.email && receiptUrl) {
+      // Send receipt email using the rich template
+      if (parent.email) {
         try {
           const lang = (parent.preferredLanguage ?? "en") as "en" | "es";
-          const receiptSubject = lang === "es"
-            ? `Recibo de Pago — ${invoice.invoiceNumber}`
-            : `Payment Receipt — ${invoice.invoiceNumber}`;
-          const receiptBody = lang === "es"
-            ? `<p>Estimado/a <strong>${parent.firstName} ${parent.lastName}</strong>,</p><p>Adjunto encontrará su recibo de pago por <strong>${formatMXNAmount(input.amount)}</strong> correspondiente a la factura <strong>${invoice.invoiceNumber}</strong>.</p><p>Gracias por su pago.</p>`
-            : `<p>Dear <strong>${parent.firstName} ${parent.lastName}</strong>,</p><p>Please find attached your payment receipt for <strong>${formatMXNAmount(input.amount)}</strong> for invoice <strong>${invoice.invoiceNumber}</strong>.</p><p>Thank you for your payment.</p>`;
-          await sendEmail({
-            to: parent.email,
-            subject: receiptSubject,
-            html: `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;padding:24px;">${receiptBody}<p><a href="${receiptUrl}" style="display:inline-block;padding:10px 20px;background:#1e3a5f;color:#fff;border-radius:4px;text-decoration:none;">Download Receipt</a></p></body></html>`,
+
+          // Fetch saved receipt template
+          const db = await getDb();
+          let headerText: string | undefined;
+          let footerText: string | undefined;
+          if (db) {
+            const templates = await db
+              .select()
+              .from(messageTemplates)
+              .where(and(eq(messageTemplates.category, "receipt"), eq(messageTemplates.channel, "email")))
+              .limit(1);
+            if (templates[0]) {
+              try {
+                const parsed = JSON.parse(templates[0].body);
+                headerText = parsed.headerText;
+                footerText = parsed.footerText;
+              } catch {
+                footerText = templates[0].body;
+              }
+            }
+          }
+
+          const paymentLinks: Record<string, string> = {};
+          if (parent.paypalEmail) paymentLinks.paypal = `https://paypal.me/${parent.paypalEmail}`;
+          if (parent.cashAppTag) paymentLinks.cashApp = `https://cash.app/${parent.cashAppTag}`;
+          if (parent.dollaTag) paymentLinks.dolla = `https://dolla.app/${parent.dollaTag}`;
+
+          const invoiceTotal = parseFloat(invoice.totalAmount);
+          const paidToDate = newPaidAmount;
+          const balance = Math.max(0, invoiceTotal - paidToDate);
+
+          const { subject, html } = buildReceiptEmail({
+            parentName: `${parent.firstName} ${parent.lastName}`,
+            invoiceNumber: invoice.invoiceNumber,
+            paymentAmount: formatMXNAmount(input.amount),
+            paymentMethod: input.method,
+            paymentDate: new Date().toLocaleDateString(lang === "es" ? "es-MX" : "en-US"),
+            transactionRef: input.transactionReference ?? undefined,
+            invoiceTotal: formatMXNAmount(invoiceTotal),
+            paidToDate: formatMXNAmount(paidToDate),
+            balanceRemaining: formatMXNAmount(balance),
+            receiptPdfUrl: receiptUrl,
+            headerText,
+            footerText,
+            paymentLinks: Object.keys(paymentLinks).length > 0 ? paymentLinks : undefined,
+            lang,
           });
+          await sendEmail({ to: parent.email, subject, html });
         } catch (err) {
           console.error("[Email] Failed to send receipt email:", err);
         }
@@ -173,4 +232,133 @@ export const paymentsRouter = router({
   getById: protectedProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
     return getPaymentById(input.id);
   }),
+
+  // ── Send Receipt Email (manual trigger) ────────────────────────────────────
+  sendReceipt: protectedProcedure
+    .input(
+      z.object({
+        paymentId: z.number(),
+        customMessage: z.string().optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const payment = await getPaymentById(input.paymentId);
+      if (!payment) throw new Error("Payment not found");
+      const invoice = await getInvoiceById(payment.invoiceId);
+      if (!invoice) throw new Error("Invoice not found");
+      const parent = await getParentById(payment.parentId);
+      if (!parent) throw new Error("Parent not found");
+      if (!parent.email) throw new Error("Parent has no email address on file");
+
+      const lang = (parent.preferredLanguage ?? "en") as "en" | "es";
+
+      // Fetch receipt template
+      const db = await getDb();
+      let headerText: string | undefined;
+      let footerText: string | undefined;
+      if (db) {
+        const templates = await db
+          .select()
+          .from(messageTemplates)
+          .where(and(eq(messageTemplates.category, "receipt"), eq(messageTemplates.channel, "email")))
+          .limit(1);
+        if (templates[0]) {
+          try {
+            const parsed = JSON.parse(templates[0].body);
+            headerText = parsed.headerText;
+            footerText = parsed.footerText;
+          } catch {
+            footerText = templates[0].body;
+          }
+        }
+      }
+
+      // Resolve student name
+      let studentName: string | undefined;
+      if (invoice.studentId) {
+        const student = await getStudentById(invoice.studentId);
+        if (student) studentName = `${student.firstName} ${student.lastName}`;
+      }
+
+      const totalAmount = parseFloat(invoice.totalAmount);
+      const paidAmount = parseFloat(invoice.paidAmount ?? "0");
+      const balance = Math.max(0, totalAmount - paidAmount);
+
+      const paymentLinks: Record<string, string> = {};
+      if (parent.paypalEmail) paymentLinks.paypal = `https://paypal.me/${parent.paypalEmail}`;
+      if (parent.cashAppTag) paymentLinks.cashApp = `https://cash.app/${parent.cashAppTag}`;
+      if (parent.dollaTag) paymentLinks.dolla = `https://dolla.app/${parent.dollaTag}`;
+
+      const { subject, html } = buildReceiptEmail({
+        parentName: `${parent.firstName} ${parent.lastName}`,
+        studentName,
+        invoiceNumber: invoice.invoiceNumber,
+        paymentAmount: formatMXNAmount(payment.amount),
+        paymentMethod: payment.method,
+        paymentDate: new Date(payment.paidAt).toLocaleDateString(lang === "es" ? "es-MX" : "en-US"),
+        transactionRef: payment.transactionReference ?? undefined,
+        invoiceTotal: formatMXNAmount(totalAmount),
+        paidToDate: formatMXNAmount(paidAmount),
+        balanceRemaining: formatMXNAmount(balance),
+        receiptPdfUrl: payment.receiptUrl ?? invoice.receiptUrl ?? undefined,
+        customMessage: input.customMessage,
+        headerText,
+        footerText,
+        paymentLinks: Object.keys(paymentLinks).length > 0 ? paymentLinks : undefined,
+        lang,
+      });
+
+      const result = await sendEmail({ to: parent.email, subject, html });
+      if (!result.success) throw new Error(result.error || "Failed to send receipt email");
+      return { success: true, messageId: result.messageId };
+    }),
+
+  // ── Receipt Template CRUD ──────────────────────────────────────────────────
+  getReceiptTemplate: protectedProcedure.query(async () => {
+    const db = await getDb();
+    if (!db) return null;
+    const rows = await db
+      .select()
+      .from(messageTemplates)
+      .where(and(eq(messageTemplates.category, "receipt"), eq(messageTemplates.channel, "email")))
+      .limit(1);
+    return rows[0] ?? null;
+  }),
+
+  upsertReceiptTemplate: protectedProcedure
+    .input(
+      z.object({
+        subject: z.string().min(1),
+        headerText: z.string(),
+        footerText: z.string(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database unavailable");
+      const existing = await db
+        .select()
+        .from(messageTemplates)
+        .where(and(eq(messageTemplates.category, "receipt"), eq(messageTemplates.channel, "email")))
+        .limit(1);
+      const body = JSON.stringify({ headerText: input.headerText, footerText: input.footerText });
+      if (existing[0]) {
+        await db
+          .update(messageTemplates)
+          .set({ subject: input.subject, body, updatedAt: new Date() })
+          .where(eq(messageTemplates.id, existing[0].id));
+      } else {
+        await db.insert(messageTemplates).values({
+          name: "Default Receipt Template",
+          channel: "email",
+          language: "en",
+          category: "receipt",
+          subject: input.subject,
+          body,
+          isDefault: true,
+          createdBy: ctx.user.id,
+        });
+      }
+      return { success: true };
+    }),
 });

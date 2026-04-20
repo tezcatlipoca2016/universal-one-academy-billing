@@ -1,4 +1,7 @@
+import { useEffect } from "react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatMXN, formatMXNShort, formatMXNCompact } from "@/lib/currency";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,10 +30,23 @@ const COLORS = [
 
 export default function Reports() {
   const { t } = useLanguage();
-  const { data: quarterly } = trpc.dashboard.quarterlyProjections.useQuery();
-  const { data: trend } = trpc.dashboard.monthlyTrend.useQuery();
-  const { data: summary } = trpc.dashboard.summary.useQuery();
-  const { data: feeBreakdown } = trpc.dashboard.feeBreakdown.useQuery();
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
+  const role = (user?.role as string) ?? "user";
+  const isStaff = role === "staff";
+
+  useEffect(() => {
+    if (user && isStaff) {
+      setLocation("/dashboard");
+    }
+  }, [user, isStaff, setLocation]);
+
+  const { data: quarterly } = trpc.dashboard.quarterlyProjections.useQuery(undefined, { enabled: !isStaff });
+  const { data: trend } = trpc.dashboard.monthlyTrend.useQuery(undefined, { enabled: !isStaff });
+  const { data: summary } = trpc.dashboard.summary.useQuery(undefined, { enabled: !isStaff });
+  const { data: feeBreakdown } = trpc.dashboard.feeBreakdown.useQuery(undefined, { enabled: !isStaff });
+
+  if (isStaff) return null;
 
   const trendData = (trend ?? []).map((item: any) => ({
     month: item.month,

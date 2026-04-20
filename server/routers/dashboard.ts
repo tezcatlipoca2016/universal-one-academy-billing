@@ -7,6 +7,7 @@ import {
   getAllInvoices,
   getAllParents,
   getFeeBreakdown,
+  getEstimatedMonthlyTuition,
 } from "../db";
 
 export const dashboardRouter = router({
@@ -28,6 +29,10 @@ export const dashboardRouter = router({
 
   feeBreakdown: protectedProcedure.query(async () => {
     return getFeeBreakdown();
+  }),
+
+  estimatedTuition: protectedProcedure.query(async () => {
+    return getEstimatedMonthlyTuition();
   }),
 
   recentActivity: protectedProcedure.query(async () => {

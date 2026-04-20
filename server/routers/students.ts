@@ -8,6 +8,11 @@ import {
   deleteStudent,
   getStatusHistory,
   createStatusHistory,
+  getOffersByStudent,
+  getAllOffers,
+  createStudentOffer,
+  updateStudentOffer,
+  deleteStudentOffer,
 } from "../db";
 
 const studentSchema = z.object({
@@ -81,6 +86,72 @@ export const studentsRouter = router({
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       await deleteStudent(input.id);
+      return { success: true };
+    }),
+
+  // ── Offers (future-term quotes) ──────────────────────────────────────────
+  listOffers: protectedProcedure
+    .input(z.object({ studentId: z.number() }))
+    .query(async ({ input }) => {
+      return getOffersByStudent(input.studentId);
+    }),
+
+  allOffers: protectedProcedure.query(async () => {
+    return getAllOffers();
+  }),
+
+  createOffer: protectedProcedure
+    .input(z.object({
+      studentId: z.number(),
+      parentId: z.number(),
+      termName: z.string().min(1),
+      tuitionAmount: z.number().min(0),
+      discountPercent: z.number().min(0).max(100).optional().default(0),
+      notes: z.string().optional().nullable(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      await createStudentOffer({
+        studentId: input.studentId,
+        parentId: input.parentId,
+        termName: input.termName,
+        tuitionAmount: String(input.tuitionAmount),
+        discountPercent: String(input.discountPercent ?? 0),
+        notes: input.notes ?? null,
+        status: "pending",
+        createdBy: ctx.user.id,
+        createdByName: ctx.user.name ?? ctx.user.email ?? "Staff",
+      });
+      return { success: true };
+    }),
+
+  updateOffer: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      termName: z.string().min(1).optional(),
+      tuitionAmount: z.number().min(0).optional(),
+      discountPercent: z.number().min(0).max(100).optional(),
+      notes: z.string().optional().nullable(),
+      status: z.enum(["pending", "accepted", "declined", "converted"]).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const { id, ...data } = input;
+      const patch: Record<string, unknown> = {};
+      if (data.termName !== undefined) patch.termName = data.termName;
+      if (data.tuitionAmount !== undefined) patch.tuitionAmount = String(data.tuitionAmount);
+      if (data.discountPercent !== undefined) patch.discountPercent = String(data.discountPercent);
+      if (data.notes !== undefined) patch.notes = data.notes;
+      if (data.status !== undefined) {
+        patch.status = data.status;
+        if (data.status === "converted") patch.convertedAt = new Date();
+      }
+      await updateStudentOffer(id, patch as any);
+      return { success: true };
+    }),
+
+  deleteOffer: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await deleteStudentOffer(input.id);
       return { success: true };
     }),
 });

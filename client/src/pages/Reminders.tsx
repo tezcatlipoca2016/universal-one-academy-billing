@@ -24,6 +24,9 @@ import {
   PauseCircle,
   PlayCircle,
   AlertCircle,
+  Zap,
+  CalendarClock,
+  Activity,
 } from "lucide-react";
 
 const REMINDER_TYPES: Record<string, { label: string; color: string }> = {
@@ -49,6 +52,20 @@ export default function Reminders() {
   // Pause dialog state
   const [pauseTarget, setPauseTarget] = useState<{ id: number; label: string } | null>(null);
   const [pauseReason, setPauseReason] = useState("");
+
+  const { data: cronStatus, refetch: refetchCron } = trpc.reminders.getCronStatus.useQuery(
+    undefined,
+    { refetchInterval: 30_000 }
+  );
+
+  const runNowMutation = trpc.reminders.runNow.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Auto-reminder run complete: ${data.sent} sent, ${data.skipped} skipped, ${data.failed} failed`);
+      refetch();
+      refetchCron();
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   const processMutation = trpc.reminders.processPending.useMutation({
     onSuccess: (data: any) => {
@@ -116,6 +133,93 @@ export default function Reminders() {
           Process Due Reminders
         </Button>
       </div>
+
+      {/* Auto-Reminder Cron Status Panel */}
+      <Card className="border-blue-200 bg-blue-50/20">
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+                <Activity className="h-4 w-4 text-blue-600" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-blue-900">Automatic Daily Reminder Engine</p>
+                <p className="text-xs text-blue-700/70">
+                  Runs every day at 8:00 AM · Sends overdue emails automatically
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              className="gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+              onClick={() => runNowMutation.mutate()}
+              disabled={runNowMutation.isPending}
+            >
+              <Zap className={`h-3.5 w-3.5 ${runNowMutation.isPending ? "animate-pulse" : ""}`} />
+              {runNowMutation.isPending ? "Running..." : "Run Now"}
+            </Button>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            {/* Last Run */}
+            <div className="rounded-lg bg-white border border-blue-100 p-3">
+              <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+                <CheckCircle className="h-3 w-3" /> Last Run
+              </p>
+              {cronStatus?.lastRun ? (
+                <>
+                  <p className="font-semibold text-sm">
+                    {new Date(cronStatus.lastRun.ranAt).toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {cronStatus.lastRun.sent} sent · {cronStatus.lastRun.skipped} skipped
+                    {cronStatus.lastRun.failed > 0 && (
+                      <span className="text-red-600"> · {cronStatus.lastRun.failed} failed</span>
+                    )}
+                  </p>
+                </>
+              ) : (
+                <p className="text-muted-foreground text-xs">Not run yet this session</p>
+              )}
+            </div>
+
+            {/* Next Run */}
+            <div className="rounded-lg bg-white border border-blue-100 p-3">
+              <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+                <CalendarClock className="h-3 w-3" /> Next Scheduled Run
+              </p>
+              {cronStatus?.nextRunAt ? (
+                <p className="font-semibold text-sm">
+                  {new Date(cronStatus.nextRunAt).toLocaleString()}
+                </p>
+              ) : (
+                <p className="text-muted-foreground text-xs">Calculating...</p>
+              )}
+            </div>
+
+            {/* Pending count */}
+            <div className="rounded-lg bg-white border border-blue-100 p-3">
+              <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+                <Clock className="h-3 w-3" /> Pending Reminders
+              </p>
+              <p className="font-semibold text-sm">
+                {cronStatus?.pendingCount ?? 0} reminder{(cronStatus?.pendingCount ?? 0) !== 1 ? "s" : ""} queued
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">Will send at next run</p>
+            </div>
+          </div>
+
+          {/* Show errors from last run if any */}
+          {cronStatus?.lastRun?.errors && cronStatus.lastRun.errors.length > 0 && (
+            <div className="mt-3 p-2 rounded bg-red-50 border border-red-200">
+              <p className="text-xs font-medium text-red-700 mb-1">Errors from last run:</p>
+              {cronStatus.lastRun.errors.map((e, i) => (
+                <p key={i} className="text-xs text-red-600">{e}</p>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

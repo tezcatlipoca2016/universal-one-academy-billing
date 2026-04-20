@@ -10,6 +10,7 @@ import {
   getStudentById,
 } from "../db";
 import { sendEmail, buildReminderEmail } from "../services/email";
+import { processOverdueReminders, getLastRunResult, getNextRunAt } from "../services/reminderCron";
 
 function formatMXNAmount(amount: string | number): string {
   const num = typeof amount === "string" ? parseFloat(amount) : amount;
@@ -209,4 +210,35 @@ export const remindersRouter = router({
       });
       return { success: true };
     }),
+
+  // ─── Cron status & manual trigger ──────────────────────────────────────────
+
+  getCronStatus: protectedProcedure.query(async () => {
+    const lastRun = getLastRunResult();
+    const nextRun = getNextRunAt();
+    const pending = await getPendingReminders();
+    return {
+      lastRun: lastRun ? {
+        ranAt: lastRun.ranAt,
+        processed: lastRun.processed,
+        sent: lastRun.sent,
+        skipped: lastRun.skipped,
+        failed: lastRun.failed,
+        errors: lastRun.errors,
+      } : null,
+      nextRunAt: nextRun,
+      pendingCount: pending.length,
+    };
+  }),
+
+  runNow: protectedProcedure.mutation(async () => {
+    const result = await processOverdueReminders();
+    return {
+      processed: result.processed,
+      sent: result.sent,
+      skipped: result.skipped,
+      failed: result.failed,
+      errors: result.errors,
+    };
+  }),
 });

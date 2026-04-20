@@ -145,6 +145,7 @@ export const invoiceLineItems = mysqlTable("invoiceLineItems", {
   id: int("id").autoincrement().primaryKey(),
   invoiceId: int("invoiceId").notNull().references(() => invoices.id),
   feeCategoryId: int("feeCategoryId").references(() => feeCategories.id),
+  studentId: int("studentId").references(() => students.id), // for family invoices — which child this line belongs to
   description: varchar("description", { length: 255 }).notNull(),
   descriptionEs: varchar("descriptionEs", { length: 255 }),
   quantity: int("quantity").default(1).notNull(),
@@ -229,10 +230,12 @@ export const statusHistory = mysqlTable("statusHistory", {
   fromStatus: varchar("fromStatus", { length: 50 }),
   toStatus: varchar("toStatus", { length: 50 }).notNull(),
   reason: text("reason"),
+  eventType: varchar("eventType", { length: 50 }).default("status_change"),
+  note: varchar("note", { length: 500 }),
   changedBy: int("changedBy").references(() => users.id),
+  changedByName: varchar("changedByName", { length: 255 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
-
 export type StatusHistory = typeof statusHistory.$inferSelect;
 export type InsertStatusHistory = typeof statusHistory.$inferInsert;
 
@@ -400,3 +403,22 @@ export const attendance = mysqlTable("attendance", {
 });
 export type Attendance = typeof attendance.$inferSelect;
 export type InsertAttendance = typeof attendance.$inferInsert;
+
+// ─── Student Offers (future-term quotes / placeholders) ───────────────────────
+export const studentOffers = mysqlTable("studentOffers", {
+  id: int("id").autoincrement().primaryKey(),
+  studentId: int("studentId").notNull().references(() => students.id),
+  parentId: int("parentId").notNull().references(() => parents.id),
+  termName: varchar("termName", { length: 100 }).notNull(),        // e.g. "Fall 2026", "2026-2027"
+  tuitionAmount: decimal("tuitionAmount", { precision: 10, scale: 2 }).notNull(),
+  discountPercent: decimal("discountPercent", { precision: 5, scale: 2 }).default("0").notNull(),
+  notes: text("notes"),
+  status: mysqlEnum("status", ["pending", "accepted", "declined", "converted"]).default("pending").notNull(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdByName: varchar("createdByName", { length: 255 }),
+  convertedAt: timestamp("convertedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type StudentOffer = typeof studentOffers.$inferSelect;
+export type InsertStudentOffer = typeof studentOffers.$inferInsert;

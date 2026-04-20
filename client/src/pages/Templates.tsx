@@ -33,6 +33,9 @@ import {
   Sparkles,
   Copy,
   Globe,
+  Receipt,
+  Save,
+  Loader2,
 } from "lucide-react";
 
 const CATEGORIES = [
@@ -363,6 +366,170 @@ function TemplateCard({
   );
 }
 
+// ─── Receipt Template Editor ────────────────────────────────────────────────
+function ReceiptTemplateEditor() {
+  const { data: existing, isLoading } = trpc.payments.getReceiptTemplate.useQuery();
+  const utils = trpc.useUtils();
+
+  const DEFAULT_SUBJECT = "✅ Payment Receipt — Invoice {{invoiceNumber}}";
+  const DEFAULT_HEADER = "Dear {{parentName}},";
+  const DEFAULT_FOOTER =
+    "Thank you for your payment. If you have any questions, please contact the administration office.";
+
+  const [subject, setSubject] = useState(DEFAULT_SUBJECT);
+  const [headerText, setHeaderText] = useState(DEFAULT_HEADER);
+  const [footerText, setFooterText] = useState(DEFAULT_FOOTER);
+  const [loaded, setLoaded] = useState(false);
+
+  // Populate from saved template once loaded
+  if (!loaded && !isLoading && existing !== undefined) {
+    if (existing) {
+      try {
+        const parsed = JSON.parse(existing.body);
+        setHeaderText(parsed.headerText ?? DEFAULT_HEADER);
+        setFooterText(parsed.footerText ?? DEFAULT_FOOTER);
+      } catch {
+        setFooterText(existing.body ?? DEFAULT_FOOTER);
+      }
+      setSubject(existing.subject ?? DEFAULT_SUBJECT);
+    }
+    setLoaded(true);
+  }
+
+  const saveMutation = trpc.payments.upsertReceiptTemplate.useMutation({
+    onSuccess: () => {
+      toast.success("Receipt template saved!");
+      utils.payments.getReceiptTemplate.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const RECEIPT_VARS = [
+    "{{parentName}}",
+    "{{invoiceNumber}}",
+    "{{amount}}",
+    "{{paymentDate}}",
+    "{{studentName}}",
+    "{{balance}}",
+    "{{schoolName}}",
+  ];
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center">
+          <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Receipt className="h-4 w-4 text-purple-600" />
+            Default Receipt Email Template
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            This template is used every time a receipt email is sent. You can still add a custom
+            per-send message in the Send Receipt dialog.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {/* Variable chips */}
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Available variables (click to copy):</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {RECEIPT_VARS.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(v);
+                    toast.success(`Copied ${v}`);
+                  }}
+                  className="px-2 py-0.5 rounded text-xs font-mono bg-purple-50 text-purple-700 hover:bg-purple-100 transition-colors border border-purple-200"
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Subject */}
+          <div className="space-y-1.5">
+            <Label>Email Subject *</Label>
+            <Input
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder={DEFAULT_SUBJECT}
+            />
+          </div>
+
+          {/* Header greeting */}
+          <div className="space-y-1.5">
+            <Label>Opening Greeting</Label>
+            <Input
+              value={headerText}
+              onChange={(e) => setHeaderText(e.target.value)}
+              placeholder={DEFAULT_HEADER}
+            />
+            <p className="text-xs text-muted-foreground">
+              This appears at the top of the email body, e.g. &ldquo;Dear &#123;&#123;parentName&#125;&#125;,&rdquo;
+            </p>
+          </div>
+
+          {/* Footer */}
+          <div className="space-y-1.5">
+            <Label>Closing Message</Label>
+            <Textarea
+              rows={3}
+              value={footerText}
+              onChange={(e) => setFooterText(e.target.value)}
+              placeholder={DEFAULT_FOOTER}
+              className="resize-none text-sm"
+            />
+            <p className="text-xs text-muted-foreground">
+              This appears at the bottom of the receipt email after the payment summary table.
+            </p>
+          </div>
+
+          {/* Preview box */}
+          <div className="rounded-lg border bg-muted/20 p-4 space-y-2 text-sm">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Preview</p>
+            <p className="font-medium">
+              Subject: {subject.replace("{{invoiceNumber}}", "INV-2025-001")}
+            </p>
+            <p className="text-muted-foreground">
+              {headerText.replace("{{parentName}}", "María García")}
+            </p>
+            <p className="text-muted-foreground text-xs italic">
+              [Payment summary table with amount, method, date, balance…]
+            </p>
+            <p className="text-muted-foreground">{footerText}</p>
+          </div>
+
+          <div className="flex justify-end">
+            <Button
+              onClick={() => saveMutation.mutate({ subject, headerText, footerText })}
+              disabled={saveMutation.isPending || !subject.trim()}
+              className="gap-2"
+            >
+              {saveMutation.isPending ? (
+                <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</>
+              ) : (
+                <><Save className="h-4 w-4" /> Save Template</>
+              )}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function Templates() {
   const [activeTab, setActiveTab] = useState("email");
   const [editTemplate, setEditTemplate] = useState<any>(null);
@@ -489,6 +656,9 @@ export default function Templates() {
           <TabsTrigger value="whatsapp" className="gap-2">
             <MessageSquare className="h-4 w-4" /> WhatsApp ({whatsappTemplates.length})
           </TabsTrigger>
+          <TabsTrigger value="receipt" className="gap-2">
+            <Receipt className="h-4 w-4" /> Receipt Template
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="email" className="mt-4">
@@ -539,6 +709,9 @@ export default function Templates() {
               ))}
             </div>
           )}
+        </TabsContent>
+        <TabsContent value="receipt" className="mt-4">
+          <ReceiptTemplateEditor />
         </TabsContent>
       </Tabs>
 

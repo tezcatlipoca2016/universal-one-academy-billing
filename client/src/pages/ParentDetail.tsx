@@ -41,7 +41,135 @@ import {
   AlertTriangle,
   GraduationCap,
   DollarSign,
+  Send,
+  ArrowRight,
+  Activity,
 } from "lucide-react";
+
+// ─── Send Email Button (inline dialog for ParentDetail) ──────────────────────────────
+function SendEmailFromDetailButton({ parent }: { parent: any }) {
+  const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const sendMutation = trpc.parents.sendEmail.useMutation({
+    onSuccess: () => {
+      toast.success(`Email sent to ${parent.email}`);
+      setOpen(false);
+      setSubject("");
+      setBody("");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs border-blue-200 text-blue-700 hover:bg-blue-50">
+          <Mail className="h-3.5 w-3.5" />
+          Send Email
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Mail className="h-4 w-4 text-blue-600" />
+            Send Email to {parent.firstName} {parent.lastName}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3 pt-1">
+          <div className="text-xs text-muted-foreground bg-muted/50 rounded px-3 py-2">
+            To: <span className="font-medium text-foreground">{parent.email}</span>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Subject *</Label>
+            <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Payment Reminder — January 2025" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Message *</Label>
+            <Textarea rows={6} value={body} onChange={(e) => setBody(e.target.value)} placeholder={`Dear ${parent.firstName},\n\n...`} />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button
+              onClick={() => sendMutation.mutate({ parentId: parent.id, subject, body })}
+              disabled={!subject || !body || sendMutation.isPending}
+              className="gap-1.5"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {sendMutation.isPending ? "Sending..." : "Send Email"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Activity Timeline Component ────────────────────────────────────────────
+function ActivityTimeline({ parentId, language }: { parentId: number; language: "en" | "es" }) {
+  const { data: activity, isLoading } = trpc.parents.getActivity.useQuery({ parentId });
+
+  if (isLoading) return <p className="text-sm text-muted-foreground text-center py-8">Loading activity...</p>;
+  if (!activity || activity.length === 0) {
+    return (
+      <div className="text-center py-12">
+        <Activity className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+        <p className="text-sm text-muted-foreground">No activity recorded yet.</p>
+        <p className="text-xs text-muted-foreground mt-1">Activity will appear here as invoices are created and payments are recorded.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground mb-3">{activity.length} event{activity.length !== 1 ? "s" : ""} across all invoices</p>
+      <ol className="relative border-l border-border ml-2 space-y-0">
+        {activity.map((h: any) => {
+          const isPayment = h.eventType === "payment";
+          return (
+            <li key={h.id} className="mb-5 ml-4 last:mb-0">
+              <span
+                className={`absolute -left-[7px] flex h-3.5 w-3.5 items-center justify-center rounded-full bg-background border-2 ${
+                  isPayment ? "border-green-500" : "border-primary"
+                }`}
+              />
+              <div className="flex flex-col gap-1">
+                {/* Invoice reference badge */}
+                {h.invoiceNumber && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground bg-muted/50 rounded px-1.5 py-0.5 w-fit">
+                    <FileText className="h-2.5 w-2.5" />
+                    {h.invoiceNumber}
+                  </span>
+                )}
+                {isPayment ? (
+                  <div className="flex items-center gap-1.5">
+                    <DollarSign className="h-3.5 w-3.5 text-green-600 shrink-0" />
+                    <span className="text-xs font-medium text-green-700">{h.note}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {h.fromStatus && (
+                      <>
+                        <StatusBadge status={h.fromStatus} lang={language} />
+                        <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                      </>
+                    )}
+                    <StatusBadge status={h.toStatus} lang={language} />
+                  </div>
+                )}
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">{h.changedByName ?? "System"}</span>
+                  <span>·</span>
+                  <span>{new Date(h.createdAt).toLocaleString()}</span>
+                </div>
+                {h.reason && <p className="text-xs text-muted-foreground italic">{h.reason}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
 
 const PAYMENT_METHOD_ICONS: Record<string, { label: string; color: string; buildUrl: (tag: string) => string }> = {
   paypal: { label: "PayPal", color: "bg-blue-600 hover:bg-blue-700", buildUrl: (email) => `https://www.paypal.com/paypalme/${encodeURIComponent(email)}` },
@@ -105,13 +233,38 @@ export default function ParentDetail() {
               </Badge>
             )}
           </div>
-          <div className="flex items-center gap-4 mt-1 flex-wrap">
-            {parent.email && <span className="text-sm text-muted-foreground flex items-center gap-1"><Mail className="h-3.5 w-3.5" />{parent.email}</span>}
-            {parent.phone && <span className="text-sm text-muted-foreground flex items-center gap-1"><Phone className="h-3.5 w-3.5" />{parent.phone}</span>}
-            {parent.whatsappNumber && <span className="text-sm text-muted-foreground flex items-center gap-1"><MessageCircle className="h-3.5 w-3.5" />{parent.whatsappNumber}</span>}
+          <div className="flex items-center gap-3 mt-1 flex-wrap">
+            {parent.email && (
+              <a href={`mailto:${parent.email}`} className="text-sm text-blue-600 hover:underline flex items-center gap-1">
+                <Mail className="h-3.5 w-3.5" />{parent.email}
+              </a>
+            )}
+            {parent.phone && (
+              <a href={`tel:${parent.phone}`} className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1">
+                <Phone className="h-3.5 w-3.5" />{parent.phone}
+              </a>
+            )}
+            {parent.whatsappNumber && (
+              <a href={`https://wa.me/${parent.whatsappNumber.replace(/[^0-9]/g, "")}`} target="_blank" rel="noopener noreferrer" className="text-sm text-green-600 hover:underline flex items-center gap-1">
+                <MessageCircle className="h-3.5 w-3.5" />{parent.whatsappNumber}
+              </a>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          {/* Email button */}
+          {parent.email && (
+            <SendEmailFromDetailButton parent={parent} />
+          )}
+          {/* WhatsApp button */}
+          {parent.whatsappNumber && (
+            <a href={`https://wa.me/${parent.whatsappNumber.replace(/[^0-9]/g, "")}`} target="_blank" rel="noopener noreferrer">
+              <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs border-green-200 text-green-700 hover:bg-green-50">
+                <MessageCircle className="h-3.5 w-3.5" />
+                WhatsApp
+              </Button>
+            </a>
+          )}
           <Select
             value={parent.accountStatus}
             onValueChange={(v) => updateStatusMutation.mutate({ id: parentId, data: { accountStatus: v as any } })}
@@ -315,28 +468,9 @@ export default function ParentDetail() {
           </div>
         </TabsContent>
 
-        {/* Status History Tab */}
+        {/* Activity Timeline Tab */}
         <TabsContent value="history" className="mt-4">
-          <div className="space-y-2">
-            {history.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">No status changes recorded</p>
-            ) : (
-              history.map((h: any) => (
-                <div key={h.id} className="flex items-center gap-3 p-3 rounded-lg border">
-                  <Clock className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      {h.fromStatus && <StatusBadge status={h.fromStatus} lang={language} />}
-                      <span className="text-xs text-muted-foreground">→</span>
-                      <StatusBadge status={h.toStatus} lang={language} />
-                    </div>
-                    {h.reason && <p className="text-xs text-muted-foreground mt-1">{h.reason}</p>}
-                  </div>
-                  <p className="text-xs text-muted-foreground shrink-0">{new Date(h.createdAt).toLocaleDateString()}</p>
-                </div>
-              ))
-            )}
-          </div>
+          <ActivityTimeline parentId={parentId} language={language as "en" | "es"} />
         </TabsContent>
       </Tabs>
 

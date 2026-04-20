@@ -38,11 +38,10 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg overflow-hidden bg-white flex items-center justify-center">
-            <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Universal One Academy" className="w-full h-full object-contain" />
+            <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310419663029268014/rCXlmhFfcKjeWvxI.png" alt="Universal One International Academy" className="w-full h-full object-contain" />
             </div>
             <div>
-              <p className="font-bold text-sm leading-tight">Universal One</p>
-              <p className="text-xs text-muted-foreground leading-tight">International Academy</p>
+              <p className="font-bold text-sm leading-tight">Universal One International Academy</p>
             </div>
           </div>
           <Button onClick={() => window.location.href = getLoginUrl()} className="gap-2">

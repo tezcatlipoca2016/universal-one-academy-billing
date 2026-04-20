@@ -1,25 +1,19 @@
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 
 /**
  * Shared email service for Universal One International Academy.
- * Uses Namecheap Private Email SMTP (mail.privateemail.com:465 SSL).
- * All emails are sent from Contact@universaloneacademy.com.
+ * Uses Resend API for reliable transactional email delivery.
+ * All emails are sent from the configured FROM_ADDRESS.
  */
 
-function createTransporter() {
-  const host = process.env.SMTP_HOST || "mail.privateemail.com";
-  const port = parseInt(process.env.SMTP_PORT || "465", 10);
-  const user = process.env.SMTP_USER || "Contact@universaloneacademy.com";
-  const pass = process.env.SMTP_PASS || "";
-  const fromName = process.env.SMTP_FROM_NAME || "Universal One International Academy";
+const FROM_NAME = process.env.SMTP_FROM_NAME || "Universal One International Academy";
+const FROM_EMAIL = process.env.SMTP_USER || "Contact@universaloneacademy.com";
+const FROM_ADDRESS = `${FROM_NAME} <${FROM_EMAIL}>`;
 
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465, // true for 465 (SSL), false for 587 (TLS/STARTTLS)
-    auth: { user, pass },
-    from: `"${fromName}" <${user}>`,
-  });
+function getResend(): Resend {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) throw new Error("RESEND_API_KEY is not set");
+  return new Resend(apiKey);
 }
 
 export interface EmailOptions {
@@ -41,29 +35,48 @@ export interface EmailResult {
   error?: string;
 }
 
-const FROM_ADDRESS = `"${process.env.SMTP_FROM_NAME || "Universal One International Academy"}" <${process.env.SMTP_USER || "Contact@universaloneacademy.com"}>`;
-
 /**
- * Send an email via Namecheap SMTP.
+ * Send an email via Resend API.
  * Returns { success: true, messageId } on success or { success: false, error } on failure.
  */
 export async function sendEmail(options: EmailOptions): Promise<EmailResult> {
   try {
-    const transporter = createTransporter();
-    const toAddresses = Array.isArray(options.to) ? options.to.join(", ") : options.to;
+    const resend = getResend();
+    const toAddresses = Array.isArray(options.to) ? options.to : [options.to];
 
-    const info = await transporter.sendMail({
+    const payload: Parameters<typeof resend.emails.send>[0] = {
       from: FROM_ADDRESS,
       to: toAddresses,
       subject: options.subject,
       html: options.html,
       text: options.text || stripHtml(options.html),
-      replyTo: options.replyTo || process.env.SMTP_USER,
-      attachments: options.attachments,
-    });
+      replyTo: options.replyTo || FROM_EMAIL,
+    };
 
-    console.log(`[Email] Sent to ${toAddresses} | Subject: "${options.subject}" | ID: ${info.messageId}`);
-    return { success: true, messageId: info.messageId };
+    // Resend attachments expect base64 content
+    if (options.attachments && options.attachments.length > 0) {
+      payload.attachments = options.attachments.map((att) => ({
+        filename: att.filename,
+        content:
+          att.content instanceof Buffer
+            ? att.content.toString("base64")
+            : Buffer.isBuffer(att.content)
+            ? (att.content as Buffer).toString("base64")
+            : typeof att.content === "string"
+            ? att.content
+            : String(att.content),
+      }));
+    }
+
+    const { data, error } = await resend.emails.send(payload);
+
+    if (error) {
+      console.error(`[Email] Resend error sending to ${toAddresses.join(", ")}:`, error);
+      return { success: false, error: error.message };
+    }
+
+    console.log(`[Email] Sent to ${toAddresses.join(", ")} | Subject: "${options.subject}" | ID: ${data?.id}`);
+    return { success: true, messageId: data?.id };
   } catch (err: unknown) {
     const error = err instanceof Error ? err.message : String(err);
     console.error(`[Email] Failed to send to ${options.to}:`, error);
@@ -72,12 +85,16 @@ export async function sendEmail(options: EmailOptions): Promise<EmailResult> {
 }
 
 /**
- * Verify SMTP connection — used in tests and health checks.
+ * Verify Resend API key is configured — used in tests and health checks.
  */
 export async function verifySmtpConnection(): Promise<{ success: boolean; error?: string }> {
   try {
-    const transporter = createTransporter();
-    await transporter.verify();
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) return { success: false, error: "RESEND_API_KEY is not set" };
+    // Attempt a lightweight API call to verify the key
+    const resend = new Resend(apiKey);
+    const { error } = await resend.domains.list();
+    if (error) return { success: false, error: error.message };
     return { success: true };
   } catch (err: unknown) {
     const error = err instanceof Error ? err.message : String(err);
@@ -178,6 +195,133 @@ function paymentLinksHtml(links: ReminderEmailData["paymentLinks"] = {}, lang: "
   if (links.bankTransfer) items.push(`<a href="${links.bankTransfer}" style="display:inline-block;margin:4px;padding:8px 16px;background:#1e3a5f;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">Bank Transfer</a>`);
   if (items.length === 0) return "";
   return `<div style="margin:20px 0;"><p style="font-weight:bold;margin-bottom:8px;">${label}:</p><div>${items.join("")}</div></div>`;
+}
+
+// ─── Invoice Email Template ─────────────────────────────────────────────────
+
+export interface InvoiceEmailData {
+  parentName: string;
+  studentName?: string;
+  invoiceNumber: string;
+  totalAmount: string;
+  paidAmount: string;
+  balance: string;
+  dueDate: string;
+  issuedDate: string;
+  periodLabel?: string;
+  lineItems: Array<{
+    description: string;
+    quantity: number;
+    unitPrice: string;
+    totalPrice: string;
+  }>;
+  // For family invoices: per-child grouped sections (overrides flat lineItems rendering)
+  childSections?: Array<{
+    studentName: string;
+    subtotal: string;
+    lineItems: Array<{
+      description: string;
+      quantity: number;
+      unitPrice: string;
+      totalPrice: string;
+    }>;
+  }>;
+  paymentLinks?: {
+    paypal?: string;
+    cashApp?: string;
+    dolla?: string;
+    stripe?: string;
+  };
+  lang?: "en" | "es";
+}
+
+function buildLineItemRows(items: InvoiceEmailData["lineItems"]): string {
+  return items
+    .map(
+      (item) =>
+        `<tr>
+          <td style="padding:10px 8px;border-bottom:1px solid #e8e8e8;">${item.description}</td>
+          <td style="padding:10px 8px;border-bottom:1px solid #e8e8e8;text-align:center;">${item.quantity}</td>
+          <td style="padding:10px 8px;border-bottom:1px solid #e8e8e8;text-align:right;">${item.unitPrice}</td>
+          <td style="padding:10px 8px;border-bottom:1px solid #e8e8e8;text-align:right;font-weight:bold;">${item.totalPrice}</td>
+        </tr>`
+    )
+    .join("");
+}
+
+function buildChildSectionsHtml(sections: NonNullable<InvoiceEmailData["childSections"]>, lang: "en" | "es"): string {
+  return sections
+    .map(
+      (child) => `
+      <div style="margin:16px 0;border:1px solid #dde3ea;border-radius:6px;overflow:hidden;">
+        <div style="background:#1e3a5f;padding:10px 14px;">
+          <span style="color:#c9a84c;font-weight:bold;font-size:14px;">👤 ${child.studentName}</span>
+          <span style="float:right;color:#a0b4c8;font-size:13px;">${lang === "es" ? "Subtotal" : "Subtotal"}: <strong style="color:#fff;">${child.subtotal}</strong></span>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          <thead>
+            <tr style="background:#f0f4f8;">
+              <th style="padding:8px;text-align:left;color:#555;">${lang === "es" ? "Concepto" : "Description"}</th>
+              <th style="padding:8px;text-align:center;color:#555;">${lang === "es" ? "Cant." : "Qty"}</th>
+              <th style="padding:8px;text-align:right;color:#555;">${lang === "es" ? "Precio Unit." : "Unit Price"}</th>
+              <th style="padding:8px;text-align:right;color:#555;">Total</th>
+            </tr>
+          </thead>
+          <tbody>${buildLineItemRows(child.lineItems)}</tbody>
+        </table>
+      </div>`
+    )
+    .join("");
+}
+
+export function buildInvoiceEmail(data: InvoiceEmailData): { subject: string; html: string } {
+  const lang = data.lang || "en";
+  const links = paymentLinksHtml(data.paymentLinks, lang);
+  const isFamily = data.childSections && data.childSections.length > 0;
+
+  const lineItemsHtml = isFamily
+    ? buildChildSectionsHtml(data.childSections!, lang)
+    : `<table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:14px;">
+        <thead>
+          <tr style="background:#1e3a5f;color:#fff;">
+            <th style="padding:10px 8px;text-align:left;">${lang === "es" ? "Concepto" : "Description"}</th>
+            <th style="padding:10px 8px;text-align:center;">${lang === "es" ? "Cant." : "Qty"}</th>
+            <th style="padding:10px 8px;text-align:right;">${lang === "es" ? "Precio Unit." : "Unit Price"}</th>
+            <th style="padding:10px 8px;text-align:right;">Total</th>
+          </tr>
+        </thead>
+        <tbody>${buildLineItemRows(data.lineItems)}</tbody>
+      </table>`;
+
+  const summaryTable = `
+    <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+      <tr><td style="padding:8px;color:#666;">${lang === "es" ? "Total" : "Total"}</td><td style="padding:8px;text-align:right;font-weight:bold;font-size:16px;">${data.totalAmount}</td></tr>
+      <tr><td style="padding:8px;color:#16a34a;">${lang === "es" ? "Pagado" : "Paid"}</td><td style="padding:8px;text-align:right;color:#16a34a;font-weight:bold;">${data.paidAmount}</td></tr>
+      <tr style="background:#fef9c3;"><td style="padding:10px 8px;font-weight:bold;color:#92400e;">${lang === "es" ? "Saldo Pendiente" : "Balance Due"}</td><td style="padding:10px 8px;text-align:right;font-size:18px;font-weight:bold;color:#d97706;">${data.balance}</td></tr>
+    </table>`;
+
+  const dateInfo = lang === "es"
+    ? `<p style="font-size:13px;color:#555;"><strong>Fecha de Emisi\u00f3n:</strong> ${data.issuedDate} &nbsp;|&nbsp; <strong>Vencimiento:</strong> ${data.dueDate}</p>`
+    : `<p style="font-size:13px;color:#555;"><strong>Issued:</strong> ${data.issuedDate} &nbsp;|&nbsp; <strong>Due Date:</strong> ${data.dueDate}</p>`;
+
+  const intro = lang === "es"
+    ? `<p>Estimado/a <strong>${data.parentName}</strong>,</p>
+       <p>${isFamily ? `Le enviamos la factura familiar <strong>${data.invoiceNumber}</strong>${data.periodLabel ? " \u2014 " + data.periodLabel : ""}.` : `Le enviamos los detalles de la factura <strong>${data.invoiceNumber}</strong>${data.studentName ? ` para <strong>${data.studentName}</strong>` : ""}.`}</p>`
+    : `<p>Dear <strong>${data.parentName}</strong>,</p>
+       <p>${isFamily ? `Please find below the family invoice <strong>${data.invoiceNumber}</strong>${data.periodLabel ? " \u2014 " + data.periodLabel : ""} covering all enrolled children.` : `Please find below the details for invoice <strong>${data.invoiceNumber}</strong>${data.studentName ? ` for <strong>${data.studentName}</strong>` : ""}.`}</p>`;
+
+  const closing = lang === "es"
+    ? `<p style="margin-top:24px;font-size:13px;color:#666;">Si tiene alguna pregunta, comun\u00edquese con la administraci\u00f3n.</p>`
+    : `<p style="margin-top:24px;font-size:13px;color:#666;">If you have any questions, please contact the administration office.</p>`;
+
+  const subject = lang === "es"
+    ? `Factura ${data.invoiceNumber}${data.periodLabel ? " \u2014 " + data.periodLabel : ""}`
+    : `Invoice ${data.invoiceNumber}${data.periodLabel ? " \u2014 " + data.periodLabel : ""}`;
+
+  return {
+    subject,
+    html: emailWrapper(`${intro}${lineItemsHtml}${summaryTable}${dateInfo}${links}${closing}`, lang),
+  };
 }
 
 export function buildReminderEmail(type: "7day" | "due" | "overdue" | "escalated", data: ReminderEmailData): { subject: string; html: string } {
@@ -320,7 +464,7 @@ export function buildTeamInviteEmail(data: {
   inviteUrl: string;
 }): { subject: string; html: string } {
   return {
-    subject: `You're invited to join Universal One Academy — ${data.role}`,
+    subject: `You're invited to join Universal One International Academy — ${data.role}`,
     html: emailWrapper(`
       <p>Hello <strong>${data.inviteeName}</strong>,</p>
       <p><strong>${data.inviterName}</strong> has invited you to join the <strong>Universal One International Academy</strong> staff portal as a <strong>${data.role}</strong>.</p>
@@ -408,4 +552,146 @@ export function buildAbsenceNoticeEmail(data: {
       <p>If you have any questions, please contact the administration office.</p>
     `, "en"),
   };
+}
+
+// ─── Receipt Email ────────────────────────────────────────────────────────────
+export interface ReceiptEmailData {
+  parentName: string;
+  studentName?: string;           // optional — may be a family invoice
+  invoiceNumber: string;
+  paymentAmount: string;          // formatted, e.g. "$1,500.00 MXN"
+  paymentMethod: string;          // human-readable, e.g. "Cash"
+  paymentDate: string;            // formatted date string
+  transactionRef?: string;
+  invoiceTotal: string;
+  paidToDate: string;
+  balanceRemaining: string;
+  receiptPdfUrl?: string;         // S3 link to PDF receipt
+  customMessage?: string;         // admin-entered custom note
+  headerText?: string;            // from template
+  footerText?: string;            // from template
+  paymentLinks?: Record<string, string>;
+  lang?: "en" | "es";
+}
+
+export function buildReceiptEmail(data: ReceiptEmailData): { subject: string; html: string } {
+  const lang = data.lang || "en";
+  const isEs = lang === "es";
+
+  const methodLabels: Record<string, { en: string; es: string }> = {
+    stripe: { en: "Credit/Debit Card (Stripe)", es: "Tarjeta de Crédito/Débito (Stripe)" },
+    paypal: { en: "PayPal", es: "PayPal" },
+    cash_app: { en: "Cash App", es: "Cash App" },
+    dolla: { en: "Dolla", es: "Dolla" },
+    bank_transfer: { en: "Bank Transfer", es: "Transferencia Bancaria" },
+    cash: { en: "Cash", es: "Efectivo" },
+    other: { en: "Other", es: "Otro" },
+  };
+  const methodLabel = methodLabels[data.paymentMethod]?.[lang] ?? data.paymentMethod;
+
+  const defaultHeader = isEs
+    ? `Estimado/a <strong>${data.parentName}</strong>,`
+    : `Dear <strong>${data.parentName}</strong>,`;
+
+  const headerLine = data.headerText
+    ? data.headerText.replace("{{parentName}}", data.parentName)
+    : defaultHeader;
+
+  const defaultFooter = isEs
+    ? "Gracias por su pago. Si tiene alguna pregunta, comuníquese con la administración."
+    : "Thank you for your payment. If you have any questions, please contact the administration office.";
+
+  const footerLine = data.footerText ?? defaultFooter;
+
+  const customBlock = data.customMessage
+    ? `<div style="margin:20px 0;padding:14px 18px;background:#f0f7ff;border-left:4px solid #1e3a5f;border-radius:4px;">
+        <p style="margin:0;font-size:14px;color:#1e3a5f;font-style:italic;">${data.customMessage.replace(/\n/g, "<br/>")}</p>
+       </div>`
+    : "";
+
+  const pdfButton = data.receiptPdfUrl
+    ? `<div style="text-align:center;margin:24px 0;">
+        <a href="${data.receiptPdfUrl}" style="display:inline-block;padding:12px 28px;background:#1e3a5f;color:#fff;border-radius:6px;text-decoration:none;font-size:14px;font-weight:bold;">
+          ${isEs ? "⬇ Descargar Recibo PDF" : "⬇ Download Receipt PDF"}
+        </a>
+       </div>`
+    : "";
+
+  const paymentLinksHtml = data.paymentLinks && Object.keys(data.paymentLinks).length > 0
+    ? `<p style="font-size:13px;color:#555;margin-top:16px;">${isEs ? "Opciones de pago:" : "Payment options:"} ${
+        Object.entries(data.paymentLinks)
+          .map(([k, v]) => `<a href="${v}" style="color:#1e3a5f;">${k.charAt(0).toUpperCase() + k.slice(1)}</a>`)
+          .join(" &nbsp;·&nbsp; ")
+      }</p>`
+    : "";
+
+  const subject = isEs
+    ? `✅ Recibo de Pago — Factura ${data.invoiceNumber}`
+    : `✅ Payment Receipt — Invoice ${data.invoiceNumber}`;
+
+  const html = emailWrapper(`
+    <p>${headerLine}</p>
+    <p>${isEs
+      ? `Confirmamos la recepción de su pago. A continuación encontrará el resumen de su recibo.`
+      : `We confirm receipt of your payment. Below is a summary of your receipt.`
+    }</p>
+
+    ${customBlock}
+
+    <!-- Receipt Summary Box -->
+    <div style="background:#f8f9fa;border:1px solid #dde3ea;border-radius:8px;overflow:hidden;margin:20px 0;">
+      <div style="background:#1e3a5f;padding:12px 20px;">
+        <span style="color:#c9a84c;font-weight:bold;font-size:15px;">
+          ${isEs ? "🧾 Recibo de Pago" : "🧾 Payment Receipt"}
+        </span>
+        <span style="float:right;color:#a0b4c8;font-size:13px;">
+          ${isEs ? "Factura" : "Invoice"}: <strong style="color:#fff;">${data.invoiceNumber}</strong>
+        </span>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;">
+        <tr style="border-bottom:1px solid #e8e8e8;">
+          <td style="padding:10px 20px;color:#666;">${isEs ? "Monto Pagado" : "Amount Paid"}</td>
+          <td style="padding:10px 20px;text-align:right;font-weight:bold;font-size:18px;color:#16a34a;">${data.paymentAmount}</td>
+        </tr>
+        <tr style="border-bottom:1px solid #e8e8e8;">
+          <td style="padding:10px 20px;color:#666;">${isEs ? "Método de Pago" : "Payment Method"}</td>
+          <td style="padding:10px 20px;text-align:right;">${methodLabel}</td>
+        </tr>
+        <tr style="border-bottom:1px solid #e8e8e8;">
+          <td style="padding:10px 20px;color:#666;">${isEs ? "Fecha de Pago" : "Payment Date"}</td>
+          <td style="padding:10px 20px;text-align:right;">${data.paymentDate}</td>
+        </tr>
+        ${data.transactionRef ? `<tr style="border-bottom:1px solid #e8e8e8;">
+          <td style="padding:10px 20px;color:#666;">${isEs ? "Referencia" : "Reference"}</td>
+          <td style="padding:10px 20px;text-align:right;font-family:monospace;font-size:12px;">${data.transactionRef}</td>
+        </tr>` : ""}
+        ${data.studentName ? `<tr style="border-bottom:1px solid #e8e8e8;">
+          <td style="padding:10px 20px;color:#666;">${isEs ? "Estudiante" : "Student"}</td>
+          <td style="padding:10px 20px;text-align:right;">${data.studentName}</td>
+        </tr>` : ""}
+        <tr style="border-bottom:1px solid #e8e8e8;">
+          <td style="padding:10px 20px;color:#666;">${isEs ? "Total Factura" : "Invoice Total"}</td>
+          <td style="padding:10px 20px;text-align:right;">${data.invoiceTotal}</td>
+        </tr>
+        <tr style="border-bottom:1px solid #e8e8e8;">
+          <td style="padding:10px 20px;color:#666;">${isEs ? "Total Pagado" : "Total Paid"}</td>
+          <td style="padding:10px 20px;text-align:right;color:#16a34a;font-weight:bold;">${data.paidToDate}</td>
+        </tr>
+        <tr style="background:#fef9c3;">
+          <td style="padding:12px 20px;font-weight:bold;color:#92400e;">${isEs ? "Saldo Pendiente" : "Balance Remaining"}</td>
+          <td style="padding:12px 20px;text-align:right;font-size:16px;font-weight:bold;color:${parseFloat(data.balanceRemaining.replace(/[^0-9.-]/g, "")) <= 0 ? "#16a34a" : "#d97706"};">${
+            parseFloat(data.balanceRemaining.replace(/[^0-9.-]/g, "")) <= 0
+              ? (isEs ? "✅ PAGADO EN SU TOTALIDAD" : "✅ PAID IN FULL")
+              : data.balanceRemaining
+          }</td>
+        </tr>
+      </table>
+    </div>
+
+    ${pdfButton}
+    ${paymentLinksHtml}
+    <p style="margin-top:20px;">${footerLine}</p>
+  `, lang);
+
+  return { subject, html };
 }

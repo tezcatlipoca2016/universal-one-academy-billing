@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SendReceiptDialog } from "@/components/SendReceiptDialog";
 import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
@@ -35,9 +36,34 @@ import {
   Bell,
   DollarSign,
   Zap,
+  Mail,
+  MessageCircle,
+  Send,
+  ArrowRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatMXNShort } from "@/lib/currency";
+
+// ─── Send Email from Invoice Dialog ────────────────────────────────────────────────────────
+function SendEmailFromInvoiceButton({ parent, invoiceId }: { parent: any; invoiceId: number }) {
+  const sendMutation = trpc.invoices.sendInvoiceEmail.useMutation({
+    onSuccess: () => toast.success(`Invoice email sent to ${parent.email}`),
+    onError: (err) => toast.error(err.message),
+  });
+  if (!parent?.email) return null;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 gap-1.5 border-blue-200 text-blue-700 hover:bg-blue-50"
+      disabled={sendMutation.isPending}
+      onClick={() => sendMutation.mutate({ id: invoiceId })}
+    >
+      <Mail className="h-3.5 w-3.5" />
+      {sendMutation.isPending ? "Sending..." : "Email Invoice"}
+    </Button>
+  );
+}
 
 const PAYMENT_METHODS = [
   { value: "stripe", label: "Online Payment (Stripe)" },
@@ -57,6 +83,7 @@ function RecordPaymentDialog({ invoice, parent, onSuccess }: { invoice: any; par
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [paidAt, setPaidAt] = useState(new Date().toISOString().split("T")[0]);
+  const utils = trpc.useUtils();
 
   const balance = parseFloat(invoice.totalAmount) - parseFloat(invoice.paidAmount ?? "0");
 
@@ -66,6 +93,10 @@ function RecordPaymentDialog({ invoice, parent, onSuccess }: { invoice: any; par
       if (data.receiptUrl) {
         toast.success("Receipt generated", { description: "Click to download", action: { label: "Download", onClick: () => window.open(data.receiptUrl!, "_blank") } });
       }
+      // Invalidate dashboard so Collected and Outstanding totals update immediately
+      utils.dashboard.summary.invalidate();
+      utils.dashboard.quarterlyProjections.invalidate();
+      utils.dashboard.monthlyTrend.invalidate();
       setOpen(false);
       onSuccess();
     },
@@ -202,6 +233,7 @@ export default function InvoiceDetail() {
 
   const { data, isLoading, refetch } = trpc.invoices.getById.useQuery({ id: invoiceId });
   const { data: parents = [] } = trpc.parents.list.useQuery();
+  const { data: allStudents = [] } = trpc.students.list.useQuery();
 
   const stripeCheckout = trpc.stripe.createCheckoutSession.useMutation({
     onSuccess: (data) => {
@@ -221,6 +253,26 @@ export default function InvoiceDetail() {
   const balance = parseFloat(invoice.totalAmount) - parseFloat(invoice.paidAmount ?? "0");
   const isDebt = invoice.status === "overdue" || invoice.status === "escalated";
 
+  // Family invoice: no studentId on invoice but line items have per-child studentIds
+  const isFamilyInvoice = !invoice.studentId && (lineItems as any[]).some((item) => item.studentId);
+  const childGroups: Array<{ studentId: number; studentName: string; subtotal: number; items: any[] }> = [];
+  if (isFamilyInvoice) {
+    const groupMap = new Map<number, { studentName: string; subtotal: number; items: any[] }>();
+    for (const item of lineItems as any[]) {
+      const sid = item.studentId as number | null;
+      if (!sid) continue;
+      if (!groupMap.has(sid)) {
+        const student = (allStudents as any[]).find((s) => s.id === sid);
+        const name = student ? `${student.firstName} ${student.lastName}` : `Student #${sid}`;
+        groupMap.set(sid, { studentName: name, subtotal: 0, items: [] });
+      }
+      const g = groupMap.get(sid)!;
+      g.items.push(item);
+      g.subtotal += parseFloat(item.totalPrice);
+    }
+    groupMap.forEach((val, key) => childGroups.push({ studentId: key, ...val }));
+  }
+
   return (
     <div className="space-y-5 max-w-4xl">
       <div className="flex items-center gap-3">
@@ -235,7 +287,18 @@ export default function InvoiceDetail() {
           </div>
           {invoice.periodLabel && <p className="text-sm text-muted-foreground">{invoice.periodLabel}</p>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          {/* Email parent */}
+          <SendEmailFromInvoiceButton parent={parent} invoiceId={invoice.id} />
+          {/* WhatsApp parent */}
+          {parent?.whatsappNumber && (
+            <a href={`https://wa.me/${parent.whatsappNumber.replace(/[^0-9]/g, "")}`} target="_blank" rel="noopener noreferrer">
+              <Button variant="outline" size="sm" className="h-8 gap-1.5 border-green-200 text-green-700 hover:bg-green-50">
+                <MessageCircle className="h-3.5 w-3.5" />
+                WhatsApp
+              </Button>
+            </a>
+          )}
           {invoice.receiptUrl && (
             <a href={invoice.receiptUrl} target="_blank" rel="noopener noreferrer">
               <Button variant="outline" size="sm" className="gap-1.5">
@@ -282,25 +345,53 @@ export default function InvoiceDetail() {
 
             <Separator />
 
-            {/* Line Items */}
-            <div className="space-y-2">
-              <div className="grid grid-cols-12 gap-2 text-xs text-muted-foreground font-medium">
-                <span className="col-span-6">{t("invoices.description")}</span>
-                <span className="col-span-2 text-center">{t("invoices.quantity")}</span>
-                <span className="col-span-2 text-right">{t("invoices.unitPrice")}</span>
-                <span className="col-span-2 text-right">{t("invoices.total")}</span>
+            {/* Line Items — grouped by child for family invoices */}
+            {isFamilyInvoice ? (
+              <div className="space-y-4">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Family Invoice — Children</p>
+                {childGroups.map((group) => (
+                  <div key={group.studentId} className="rounded-lg border overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-2 bg-[#1e3a5f]">
+                      <span className="text-sm font-semibold text-[#c9a84c]">👤 {group.studentName}</span>
+                      <span className="text-xs text-blue-200">Subtotal: <strong className="text-white">{formatMXNShort(group.subtotal.toFixed(2))}</strong></span>
+                    </div>
+                    <div className="divide-y">
+                      <div className="grid grid-cols-12 gap-2 px-3 py-1.5 text-xs text-muted-foreground font-medium bg-muted/30">
+                        <span className="col-span-6">{t("invoices.description")}</span>
+                        <span className="col-span-2 text-center">{t("invoices.quantity")}</span>
+                        <span className="col-span-2 text-right">{t("invoices.unitPrice")}</span>
+                        <span className="col-span-2 text-right">{t("invoices.total")}</span>
+                      </div>
+                      {group.items.map((item: any) => (
+                        <div key={item.id} className="grid grid-cols-12 gap-2 px-3 text-sm py-1.5">
+                          <span className="col-span-6">{language === "es" && item.descriptionEs ? item.descriptionEs : item.description}</span>
+                          <span className="col-span-2 text-center text-muted-foreground">{item.quantity}</span>
+                          <span className="col-span-2 text-right">{formatMXNShort(item.unitPrice)}</span>
+                          <span className="col-span-2 text-right font-medium">{formatMXNShort(item.totalPrice)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
-              {lineItems.map((item: any) => (
-                <div key={item.id} className="grid grid-cols-12 gap-2 text-sm py-1.5 border-b last:border-0">
-                  <span className="col-span-6">
-                    {language === "es" && item.descriptionEs ? item.descriptionEs : item.description}
-                  </span>
-                  <span className="col-span-2 text-center text-muted-foreground">{item.quantity}</span>
-                  <span className="col-span-2 text-right">{formatMXNShort(item.unitPrice)}</span>
-                  <span className="col-span-2 text-right font-medium">{formatMXNShort(item.totalPrice)}</span>
+            ) : (
+              <div className="space-y-2">
+                <div className="grid grid-cols-12 gap-2 text-xs text-muted-foreground font-medium">
+                  <span className="col-span-6">{t("invoices.description")}</span>
+                  <span className="col-span-2 text-center">{t("invoices.quantity")}</span>
+                  <span className="col-span-2 text-right">{t("invoices.unitPrice")}</span>
+                  <span className="col-span-2 text-right">{t("invoices.total")}</span>
                 </div>
-              ))}
-            </div>
+                {(lineItems as any[]).map((item: any) => (
+                  <div key={item.id} className="grid grid-cols-12 gap-2 text-sm py-1.5 border-b last:border-0">
+                    <span className="col-span-6">{language === "es" && item.descriptionEs ? item.descriptionEs : item.description}</span>
+                    <span className="col-span-2 text-center text-muted-foreground">{item.quantity}</span>
+                    <span className="col-span-2 text-right">{formatMXNShort(item.unitPrice)}</span>
+                    <span className="col-span-2 text-right font-medium">{formatMXNShort(item.totalPrice)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <Separator />
 
@@ -333,19 +424,32 @@ export default function InvoiceDetail() {
                 <p className="text-xs text-muted-foreground">No payments yet</p>
               ) : (
                 payments.map((pmt: any) => (
-                  <div key={pmt.id} className="flex items-center justify-between text-sm">
-                    <div>
-                      <p className="text-xs font-medium capitalize">{pmt.method.replace(/_/g, " ")}</p>
-                      <p className="text-xs text-muted-foreground">{new Date(pmt.paidAt).toLocaleDateString()}</p>
+                  <div key={pmt.id} className="rounded-lg border p-2.5 space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <div>
+                        <p className="text-xs font-medium capitalize">{pmt.method.replace(/_/g, " ")}</p>
+                        <p className="text-xs text-muted-foreground">{new Date(pmt.paidAt).toLocaleDateString()}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-green-700">{formatMXNShort(pmt.amount)}</span>
+                        {pmt.receiptUrl && (
+                          <a href={pmt.receiptUrl} target="_blank" rel="noopener noreferrer">
+                            <FileText className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
+                          </a>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-green-700">{formatMXNShort(pmt.amount)}</span>
-                      {pmt.receiptUrl && (
-                        <a href={pmt.receiptUrl} target="_blank" rel="noopener noreferrer">
-                          <FileText className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
-                        </a>
-                      )}
-                    </div>
+                    {parent?.email && (
+                      <SendReceiptDialog
+                        paymentId={pmt.id}
+                        paymentAmount={formatMXNShort(pmt.amount)}
+                        paymentMethod={pmt.method}
+                        paymentDate={new Date(pmt.paidAt).toLocaleDateString()}
+                        parentName={parent ? `${parent.firstName} ${parent.lastName}` : "Parent"}
+                        parentEmail={parent.email}
+                        invoiceNumber={invoice.invoiceNumber}
+                      />
+                    )}
                   </div>
                 ))
               )}
@@ -371,27 +475,60 @@ export default function InvoiceDetail() {
             </CardContent>
           </Card>
 
-          {/* Status History */}
-          {history.length > 0 && (
-            <Card>
-              <CardHeader className="pb-2 pt-4">
-                <CardTitle className="text-sm flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5" />
-                  Status History
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1.5 pb-4">
-                {history.map((h: any) => (
-                  <div key={h.id} className="flex items-center gap-1.5 text-xs">
-                    {h.fromStatus && <StatusBadge status={h.fromStatus} lang={language} />}
-                    <span className="text-muted-foreground">→</span>
-                    <StatusBadge status={h.toStatus} lang={language} />
-                    <span className="text-muted-foreground ml-auto">{new Date(h.createdAt).toLocaleDateString()}</span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+          {/* Activity Timeline */}
+          <Card>
+            <CardHeader className="pb-2 pt-4">
+              <CardTitle className="text-sm flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5" />
+                Activity Timeline
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4">
+              {history.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No status changes recorded yet.</p>
+              ) : (
+                <ol className="relative border-l border-border ml-2 space-y-0">
+                  {history.map((h: any) => {
+                    const isPayment = h.eventType === "payment";
+                    return (
+                      <li key={h.id} className="mb-5 ml-4 last:mb-0">
+                        {/* Timeline dot — green for payment, primary for status change */}
+                        <span className={`absolute -left-[7px] flex h-3.5 w-3.5 items-center justify-center rounded-full bg-background border-2 ${isPayment ? "border-green-500" : "border-primary"}`} />
+                        <div className="flex flex-col gap-1">
+                          {isPayment ? (
+                            /* Payment event row */
+                            <div className="flex items-center gap-1.5">
+                              <DollarSign className="h-3.5 w-3.5 text-green-600 shrink-0" />
+                              <span className="text-xs font-medium text-green-700">{h.note}</span>
+                            </div>
+                          ) : (
+                            /* Status change row */
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {h.fromStatus && (
+                                <>
+                                  <StatusBadge status={h.fromStatus} lang={language} />
+                                  <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                                </>
+                              )}
+                              <StatusBadge status={h.toStatus} lang={language} />
+                            </div>
+                          )}
+                          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <span className="font-medium text-foreground">{h.changedByName ?? "System"}</span>
+                            <span>·</span>
+                            <span>{new Date(h.createdAt).toLocaleString()}</span>
+                          </div>
+                          {h.reason && (
+                            <p className="text-xs text-muted-foreground italic">{h.reason}</p>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </CardContent>
+          </Card>
         </div>
       </div>
 

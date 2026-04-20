@@ -187,3 +187,148 @@
 - [ ] Delete individual parent with confirmation dialog
 - [ ] Delete individual student with confirmation dialog
 - [ ] Add 80%, 85%, 90% tiers and custom manual amount to Scholarships page tuition dropdown
+- [ ] Add "Custom Scholarship" button on Scholarships page that opens grant dialog pre-set to Custom Amount tier
+
+## New Features (Round 8 — Custom Fee & Communication Buttons)
+
+- [x] Update app name from "Universal One" to "Universal One International Academy" across all files
+- [x] Add Custom Fee type to invoice line items (user types own title + amount, like misc but fully custom)
+- [x] Add visible Send Email button on parent cards and invoice pages with compose dialog
+- [x] Add visible Send WhatsApp button on parent cards and invoice pages opening WhatsApp link
+- [x] Ensure email/WhatsApp send actions are clearly labeled and functional throughout platform
+
+## Bug Fix (Round 9 — SMTP Email Auth Error)
+
+- [x] Fix SMTP authentication error 535 5.7.8 when sending emails to parents — switched to Resend API
+
+## Bug Fix (Round 10 — Fee Category Edit/Delete)
+
+- [x] Add Edit and Delete buttons to all Fee Category cards (not just Miscellaneous)
+
+## Round 11 — App Title Rename
+
+- [x] Change app title to "Uni1 Billing App" in browser tab, sidebar, and all UI references
+
+## Round 12 — Invoice Status Indicators
+
+- [x] Add prominent color-coded status indicators (Paid, Pending, Overdue, Partial) to every invoice in the list
+
+## Round 13 — Quick Status Dropdown on Invoice Rows
+
+- [x] Add a dropdown menu to each invoice row for quick status changes (Pending, Paid, Partial, Overdue, Cancelled)
+
+## Round 14 — Invoice Activity Timeline
+
+- [x] Add invoice_activity_log table to schema and push migration
+- [x] Log status changes (timestamp, user name, from/to status) on every invoice update
+- [x] Display activity timeline on the invoice detail page
+
+## Round 15 — Payment Timeline & Auto Email Receipt
+
+- [x] Log payment events in the Activity Timeline (amount, method, recorded-by name)
+- [x] Auto-send email receipt to parent when invoice is marked as Paid
+- [x] Render payment events distinctly from status changes in the timeline UI
+
+## Round 16 — Parent Activity Timeline
+
+- [x] Add getActivityByParent DB helper that fetches all statusHistory events across all parent invoices
+- [x] Add parents.getActivity tRPC procedure
+- [x] Display combined Activity Timeline tab on Parent Detail page
+
+## Round 17 — Switch to Resend Email API
+
+- [x] Install resend npm package
+- [x] Rewrite server/services/email.ts to use Resend SDK instead of Nodemailer SMTP
+- [x] Add RESEND_API_KEY secret
+- [x] Test email delivery end-to-end
+
+## Round 18 — Automatic Overdue Reminder Emails
+
+- [x] Audit existing reminders schema, scheduler, and email flows
+- [x] Build server-side cron job that runs daily and sends overdue reminder emails
+- [x] Escalation logic: 3 days, 6 days, 9 days ... 30 days escalation (12 milestones)
+- [x] Track last reminder sent date per invoice to avoid duplicate sends
+- [x] Add auto-reminder status panel on Reminders page (last run, next run, emails sent)
+- [x] Add manual "Run Now" trigger button for staff
+
+## Round 19 — Estimated Tuition Tally & Student Offers
+
+- [x] Add student_offers table to schema (studentId, parentId, termName, tuitionAmount, notes, status: pending/accepted/declined, createdAt)
+- [x] Add getEstimatedMonthlyTuition DB helper (sum active students' tuition fee categories)
+- [x] Add getStudentOffers / createOffer / updateOffer / convertOfferToEnrollment tRPC procedures
+- [x] Add "Estimated Monthly Tuition Income" tally card to Dashboard (separate from invoice totals)
+- [x] Add Offers button to each student card (create quote, view saved offers, convert to enrollment)
+- [x] Offers do NOT count toward estimated tuition tally — placeholder only
+
+## Round 20 — ReminderCron Connection Resilience
+
+- [x] Add resetDbConnection() helper to db.ts to allow pool reset after hibernation
+- [x] Wrap getOverdueInvoices and getPendingReminders in reminderCron with withRetry() auto-reconnect
+- [x] All 12 vitest tests passing, 0 TypeScript errors
+
+## Round 21 — Dashboard Role-Based Access Control
+
+- [x] Hide Estimated Monthly Tuition Income tally from Staff role
+- [x] Hide Total Outstanding and Total Collected cards from Staff role
+- [x] Hide Quarterly Projections chart from Staff role
+- [x] Hide Monthly Payment Trend chart from Staff role
+- [x] Hide invoice amounts in Recent Activity list from Staff role
+- [x] Wrap all financial amounts in ProtectedAmount component for Admin (PIN 5150) and Super Admin (no PIN)
+- [x] Staff can only see: Total Parents, Total Students, Overdue Accounts count, invoice numbers, and status badges
+
+## Round 22 — Invoice Email Auto-Fill with Full Details
+
+- [x] Add buildInvoiceEmail template to email.ts (line items, amounts, due date, payment links)
+- [x] Add sendInvoiceEmail tRPC procedure to invoices router (fetches all data, builds rich HTML email)
+- [x] Replace blank compose dialog with one-click "Email Invoice" button in InvoiceDetail.tsx
+- [x] Upgrade auto-send paid receipt to use rich buildInvoiceEmail template
+- [x] All 12 vitest tests passing, 0 TypeScript errors
+
+## Round 23 — Family Invoice (One Bill Per Family)
+
+- [ ] Add isFamilyInvoice boolean flag to invoices schema (no schema change needed — use studentId=null + periodLabel to identify)
+- [ ] Add createFamilyInvoice tRPC procedure: accepts parentId, dueDate, periodLabel, and per-student line items grouped by child
+- [ ] Add "Create Family Invoice" button on ParentDetail page and Invoices page
+- [ ] Build CreateFamilyInvoiceDialog: shows all children under parent, lets admin add fee line items per child, previews total
+- [ ] Update buildInvoiceEmail to render per-child sections when multiple students are present
+- [ ] Update InvoiceDetail.tsx to show per-child grouped line items when it's a family invoice
+- [ ] All tests passing, 0 TypeScript errors
+
+## Round 24 — Stronger Blur + PIN Change
+
+- [x] Replace blur with solid dark overlay so numbers are completely invisible without PIN
+- [x] Change Admin PIN from 5150 to 110413 (6-digit input)
+
+## Round 25 — Payment Receipt System
+
+- [ ] Add receipt_templates table to schema (id, name, subject, headerText, footerText, customFields JSON, updatedAt)
+- [ ] Add DB helpers: getReceiptTemplate, upsertReceiptTemplate
+- [ ] Add sendReceipt tRPC procedure (fetches payment + invoice + parent, builds HTML, sends email)
+- [ ] Build buildReceiptEmail HTML template (branded, shows payment amount, date, method, invoice ref, custom message)
+- [ ] Build SendReceiptDialog component (custom message textarea + send button) in InvoiceDetail and Payments pages
+- [ ] Build Receipt Template Editor in Settings page (edit subject, header text, footer text, save)
+- [ ] All tests passing, 0 TypeScript errors
+
+## Round 26 — Collected Status + Reports Access Control
+
+- [ ] Fix "Collected" status not showing after payment is recorded on Dashboard/Reports
+- [ ] Add Collected total card to Dashboard (visible to Admin/Super Admin only)
+- [ ] Add Collected breakdown to Reports Finance section
+- [ ] Hide Finance Reports page entirely from Staff role (redirect or show access-denied)
+- [ ] Hide Reports nav link from Staff in sidebar
+
+## Round 26 — Collected Status, Dashboard Refresh, Staff Access
+
+- [x] Fix student delete — cascade all dependent records (attendance, scholarships, offers, invoices, payments) before deleting student
+- [x] Fix Dashboard "Total Collected" not refreshing after payment — invalidate dashboard queries on payment record success
+- [x] Hide Finance Reports page from Staff — redirect to /dashboard if Staff role, queries disabled
+- [x] Hide Reports nav link from Staff in sidebar (adminOnly flag)
+- [x] All 12 vitest tests passing, 0 TypeScript errors
+
+## Round 27 — Family Invoice Email & UI Grouping
+
+- [x] Confirmed sendInvoiceEmail procedure correctly detects family invoices and groups line items by child
+- [x] buildInvoiceEmail renders per-child sections with navy header, gold student name, subtotal, and line item table
+- [x] InvoiceDetail page now shows per-child grouped sections for family invoices (navy header per child, subtotal, line items)
+- [x] Regular (single-student) invoices still render the flat line items list unchanged
+- [x] All 12 vitest tests passing, 0 TypeScript errors
